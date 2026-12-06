@@ -36,15 +36,40 @@ New-Item -ItemType Directory -Force -Path $ExtDir | Out-Null
 Copy-Item (Join-Path $Here 'extension\*') $ExtDir -Recurse -Force
 Write-Host "[1/3] VS Code 확장 설치: $ExtDir" -ForegroundColor Green
 
-# 아이폰 푸시 알림용 web-push 라이브러리 (없어도 원격 제어는 동작, 알림만 꺼짐)
-if (-not (Test-Path (Join-Path $ExtDir 'node_modules\web-push'))) {
+# 라이브러리: 푸시 알림(web-push), 채팅 보기 터미널 해석(@xterm/headless·addon-unicode11)
+# 없어도 원격 제어는 동작하고 알림·채팅 보기만 꺼진다
+$Modules = @('web-push', '@xterm\headless', '@xterm\addon-unicode11')
+if (@($Modules | Where-Object { -not (Test-Path (Join-Path $ExtDir "node_modules\$_")) }).Count) {
     if (Get-Command npm -ErrorAction SilentlyContinue) {
         Push-Location $ExtDir
         # stderr(npm notice 등)를 PowerShell이 오류로 바꾸지 않게 cmd 안에서 합친다
         try { cmd /c "npm install --omit=dev --no-audit --no-fund --loglevel=error 2>&1" | Out-Host } finally { Pop-Location }
     } else {
-        Write-Host '[주의] Node.js(npm)가 없어 푸시 알림 라이브러리를 설치하지 못했습니다. 원격 제어는 그대로 됩니다.' -ForegroundColor Yellow
+        Write-Host '[주의] Node.js(npm)가 없어 알림·채팅 보기 라이브러리를 설치하지 못했습니다. 원격 제어는 그대로 됩니다.' -ForegroundColor Yellow
     }
+}
+
+# 채팅 보기: 터미널 출력을 읽는 VS Code 제안 API를 이 확장에만 허용한다 (~/.vscode/argv.json)
+# argv.json 은 주석이 들어 있는 파일이라 통째로 다시 쓰지 않고 한 줄만 끼워 넣는다
+$ArgvJson = Join-Path $env:USERPROFILE '.vscode\argv.json'
+$ExtId = 'custom.ai-terminal-studio'
+$argvText = if (Test-Path $ArgvJson) { [IO.File]::ReadAllText($ArgvJson) } else { '' }
+if ($argvText.Contains("`"$ExtId`"")) {
+    Write-Host '채팅 보기 허용: 이미 되어 있음'
+} elseif ($argvText -match '"enable-proposed-api"') {
+    Write-Host "[주의] $ArgvJson 의 enable-proposed-api 목록에 `"$ExtId`" 를 직접 추가하세요. (채팅 보기용)" -ForegroundColor Yellow
+} else {
+    $open = [regex]::Match($argvText, '(?m)^\s*\{')
+    if ($open.Success) {
+        $rest = $argvText.Substring($open.Index + $open.Length) -replace '(?m)^\s*//.*$', ''
+        $comma = if ($rest -match '"') { ',' } else { '' }
+        $argvText = $argvText.Insert($open.Index + $open.Length, "`r`n`t`"enable-proposed-api`": [`"$ExtId`"]$comma")
+    } else {
+        $argvText = "{`r`n`t`"enable-proposed-api`": [`"$ExtId`"]`r`n}`r`n"
+    }
+    New-Item -ItemType Directory -Force -Path (Split-Path $ArgvJson) | Out-Null
+    [IO.File]::WriteAllText($ArgvJson, $argvText, (New-Object Text.UTF8Encoding $false))
+    Write-Host "채팅 보기 허용: $ArgvJson 에 enable-proposed-api 추가"
 }
 
 # 2. 런타임 스크립트 (state.json·push.json 같은 기존 저장 파일은 건드리지 않음)
@@ -63,7 +88,7 @@ Write-Host "[3/3] 로그인 시 자동 실행 등록: $StartupVbs" -ForegroundCo
 
 Write-Host ''
 Write-Host '=== 설치 완료. 다음 순서로 마무리하세요 ===' -ForegroundColor Cyan
-Write-Host ' 1) VS Code 를 완전히 껐다가 다시 켭니다. (이미 켜져 있었다면 Ctrl+Shift+P → Developer: Reload Window)'
+Write-Host ' 1) VS Code 를 완전히 껐다가 다시 켭니다. (채팅 보기는 창 새로고침이 아니라 완전히 다시 켜야 켜집니다. 첫 실행 때 창이 한 번 저절로 새로고침될 수 있습니다)'
 Write-Host ' 2) 아래 상태 표시줄 [아이폰 원격] 을 누르면 접속 주소(https://<PC이름>.<tailnet>.ts.net)가 뜹니다.'
 Write-Host ' 3) 아이폰에 Tailscale 앱을 같은 계정으로 로그인 → 사파리에서 주소 열기 → 홈 화면에 추가'
 Write-Host ' (선택) 관리자 권한 창에서도 클릭되게 하려면: admin\install-admin-remote.ps1 실행 (UAC 1회)'

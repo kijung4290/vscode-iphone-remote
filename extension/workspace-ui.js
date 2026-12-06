@@ -1,4 +1,4 @@
-/* Mobile task workspace. Agent output stays in the existing PC viewer. */
+/* Mobile task workspace. Agent output is shown in the chat view (text) or the PC viewer. */
 (function () {
   'use strict';
   const $ = id => document.getElementById(id);
@@ -41,7 +41,7 @@
     try {
       await request('selectSession', { id });
       remember(id);
-      setScreenMode('term1');
+      showSelectedTerminal();
       await loadState();
     } catch (e) { report(e); }
   }
@@ -125,7 +125,7 @@
       const draft = previous ? (await request('handoff', { id: previous.id })).text : '';
       const session = await request('createSession', { agentId: $('wsAgent').value, title: $('wsTitle').value, cwd: $('wsCwd').value });
       remember(session.id);
-      setScreenMode('term1');
+      showSelectedTerminal();
       if (draft) { $('promptInput').value = draft; syncSend(); }
       showToast('새 작업을 열었습니다. 에이전트 실행 화면을 확인하세요.');
     });
@@ -231,6 +231,7 @@
     },
     selectTerminal(id) { return select(id); },
     get hasTarget() { return !!target(); },
+    get available() { return state.workspaceAvailable !== false; },
     isSelected(id) { return id === selected; }
   };
   render();

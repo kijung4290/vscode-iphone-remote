@@ -5,7 +5,8 @@
 
 ## 주요 기능
 - **PC 화면 보기·터치 클릭**: 모니터 1·2 전환, 확대, 길게 눌러 우클릭·더블클릭, 두 점 터치로 일부 선택·복사
-- **VS Code 터미널 입력**: 열린 터미널 선택, 자주 쓰는 명령 버튼(`/resume`, `/model` 등), 키패드(Enter·방향키·Ctrl+C)
+- **💬 채팅 보기**: 고른 작업의 터미널 내용을 사진이 아닌 글자로 휴대폰 폭에 맞춰 보기, 길게 눌러 복사 ([자세히](docs/작업실_기능.md#-채팅-보기))
+- **VS Code 터미널 입력**: 열린 터미널 선택, 자주 쓰는 명령 버튼(`/resume`, `/model` 등), 키패드·빠른 키(Enter·방향키·Ctrl+C·마우스 휠)
 - **AI 작업실**: 클로드·코덱스·안티그래비티·OpenCode 실행, 작업별 세션·메모, 다른 에이전트로 이어 맡기기 ([자세히](docs/작업실_기능.md))
 - **작업 완료 알림**: 에이전트가 끝나거나 입력을 기다리면 아이폰 푸시 알림
 - **PC 관리**: 모든 창 최소화, 보안 경고창 닫기, 다시 시작·종료
@@ -39,11 +40,12 @@ VS Code 확장이 PC 안(`127.0.0.1:7788`)에 서버를 띄우고, `tailscale se
 ## 2. 설치
 1. 이 페이지 위쪽 **Code → Download ZIP**으로 받아 압축을 풉니다. (또는 `git clone`)
 2. **`install.bat`을 더블클릭**합니다.
-   - Node.js가 있으면 푸시 알림 라이브러리(`web-push`)도 자동 설치합니다. 없어도 원격 제어는 됩니다.
+   - Node.js가 있으면 푸시 알림(`web-push`)·채팅 보기(`@xterm/headless`) 라이브러리도 자동 설치합니다. 없어도 원격 제어는 됩니다.
+   - 채팅 보기용으로 `%USERPROFILE%\.vscode\argv.json`에 `"enable-proposed-api": ["custom.ai-terminal-studio"]` 한 줄을 넣습니다. (VS Code 제안 API를 이 확장에만 허용)
    - 확장 → `%USERPROFILE%\.vscode\extensions\custom.ai-terminal-studio-1.0.0\`
    - 원격 스크립트 → `%LOCALAPPDATA%\vscode-remote\`
    - 로그인 시 자동 실행 → 시작프로그램 `VSCodeRemoteAutoStart.vbs`
-3. VS Code를 껐다가 다시 켭니다.
+3. VS Code를 **완전히** 껐다가 다시 켭니다. (창 새로고침만으로는 채팅 보기가 켜지지 않습니다)
 4. 아래 상태 표시줄 **📱 아이폰 원격**을 누르면 접속 주소가 뜹니다. 사이드바의 QR을 아이폰 카메라로 찍어도 됩니다.
 5. 아이폰 사파리에서 주소 열기 → 공유 → **홈 화면에 추가**
 
@@ -87,6 +89,7 @@ notify = ["node", "C:/Users/<사용자>/AppData/Local/vscode-remote/notify-hook.
 | `extension/` | `extension.js` | 확장 본체, 7788 서버, 상태 표시줄, 명령 |
 | | `mobile-page.js` | 아이폰 화면(HTML) |
 | | `agent-workspace.js`, `workspace-ui.*` | 에이전트·작업 세션 관리 |
+| | `terminal-mirror.js` | 채팅 보기: 터미널 출력을 글자 화면으로 복원 |
 | `remote/` | `auto-start-remote.ps1` | Tailscale 연결 대기 → VS Code 실행 → `tailscale serve --bg 7788` → 주소 저장 |
 | | `standalone-server.js` | VS Code가 꺼져 있을 때 대신 7788을 여는 폴백 서버 |
 | | `pc-control.ps1` | 화면 캡처, 마우스·키 입력 |
@@ -106,10 +109,12 @@ Get-Content "$env:LOCALAPPDATA\vscode-remote\auto-start.log" -Tail 30
 | serve status 비어 있음 | 상태 표시줄 📱 아이폰 원격 클릭 |
 | https 인증서 오류 | 관리 콘솔 HTTPS Certificates |
 | 며칠 뒤 끊김 | Key expiry 해제 여부 |
+| 채팅 보기가 안 켜짐 | `argv.json`의 enable-proposed-api, VS Code 완전 재시작, `remote-actions.log`의 `terminal mirror` 줄 |
+| 채팅 보기 글자가 어긋남 | PC에서 터미널 패널 크기를 한 번 바꾸기 |
 | 공개 해제 | `tailscale serve reset` |
 
 ## 제거
-1. `%USERPROFILE%\.vscode\extensions\custom.ai-terminal-studio-1.0.0` 폴더 삭제
+1. `%USERPROFILE%\.vscode\extensions\custom.ai-terminal-studio-1.0.0` 폴더 삭제 (`argv.json`의 `enable-proposed-api` 줄도 지워도 됩니다)
 2. 시작프로그램의 `VSCodeRemoteAutoStart.vbs` 삭제
 3. `tailscale serve reset`
 4. (관리자 도우미를 설치했다면) 작업 스케줄러에서 `VSCodeRemote-InputAgent`, `VSCodeRemote-PressNo` 삭제

@@ -7,7 +7,9 @@ const net = require('net');
 const { exec, execFile, spawn } = require('child_process');
 const { AgentWorkspace } = require('./agent-workspace');
 const { getIphoneWebAppHtml } = require('./mobile-page');
+const { TerminalMirror } = require('./terminal-mirror');
 const workspace = new AgentWorkspace(vscode, path.join(process.env.LOCALAPPDATA || __dirname, 'vscode-remote', 'agent-workspace.json'));
+const terminalMirror = new TerminalMirror(vscode, (msg) => logAction(msg));
 
 // 원격 접속은 Tailscale(내 계정 기기 전용)로만 연다. 리모컨 서버는 이 PC 안(127.0.0.1)에서만 듣는다.
 const TAILSCALE_EXE = 'C:\\Program Files\\Tailscale\\tailscale.exe';
@@ -164,6 +166,9 @@ function sendSpecialKeyToTerminal(key, target) {
     esc: '\x1b',
     ctrlc: '\x03',
     tab: '\t',
+    shifttab: '\x1b[Z',
+    shiftleft: '\x1b[1;2D',
+    shiftright: '\x1b[1;2C',
     up: '\x1b[A',
     down: '\x1b[B',
     right: '\x1b[C',
@@ -626,6 +631,21 @@ function startMobileRemoteServer(port = REMOTE_PORT) {
       return;
     }
 
+    // 채팅 보기: 선택한 터미널의 글자 화면 (since가 같으면 바뀐 게 없다고만 답한다)
+    if (req.method === 'GET' && req.url.startsWith('/api/terminal-text')) {
+      const urlObj = new URL(req.url, 'http://localhost');
+      let body;
+      try {
+        const term = workspace.resolve(urlObj.searchParams.get('id') || '');
+        body = { ok: true, ...terminalMirror.snapshot(term, urlObj.searchParams.get('since')) };
+      } catch (e) {
+        body = { ok: false, available: terminalMirror.available, reason: terminalMirror.reason, error: e.message };
+      }
+      res.writeHead(200, { 'Content-Type': 'application/json; charset=utf-8' });
+      res.end(JSON.stringify(body));
+      return;
+    }
+
     if (req.method === 'GET' && req.url.startsWith('/api/screenshot')) {
       const urlObj = new URL(req.url, 'http://localhost');
       const mode = urlObj.searchParams.get('mode') || 'term1';
@@ -795,10 +815,38 @@ function startAllTunnelsAuto() {
   }
 }
 
+// VS Code는 확장 목록(package.json)을 캐시해 두고 확장 호스트만 재시작할 때는 다시 읽지 않는다.
+// 그래서 enabledApiProposals를 새로 넣어도 옛 목록으로 떠서 제안 API가 막힐 수 있다.
+// 디스크의 package.json에는 들어 있는데 막혔다면 창을 한 번 새로고침해 목록을 다시 읽게 한다
+// (터미널은 새로고침해도 유지된다). 10분에 한 번만 해서 무한 새로고침을 막는다.
+const PROPOSAL_RELOAD_MARK = path.join(process.env.LOCALAPPDATA || '', 'vscode-remote', 'proposal-reload.txt');
+function reloadForStaleManifest() {
+  try {
+    const pkg = JSON.parse(fs.readFileSync(path.join(__dirname, 'package.json'), 'utf8'));
+    if (!(pkg.enabledApiProposals || []).includes('terminalDataWriteEvent')) return;
+    let last = 0;
+    try { last = fs.statSync(PROPOSAL_RELOAD_MARK).mtimeMs; } catch (e) {}
+    if (Date.now() - last < 10 * 60 * 1000) {
+      logAction('terminal mirror: reloaded recently, check argv.json enable-proposed-api');
+      return;
+    }
+    fs.writeFileSync(PROPOSAL_RELOAD_MARK, new Date().toISOString());
+    logAction('terminal mirror: reloading window to refresh extension manifest');
+    setTimeout(() => vscode.commands.executeCommand('workbench.action.reloadWindow'), 3000);
+  } catch (e) { logAction(`terminal mirror reload: ${e.message}`); }
+}
+
 function activate(context) {
   context.subscriptions.push(vscode.window.onDidCloseTerminal(term => {
     try { workspace.closed(term); } catch (e) { logAction(`workspace close: ${e.message}`); }
   }));
+  // 채팅 보기가 어떤 이유로 실패해도 원격 서버는 반드시 뜨게 한다
+  try {
+    if (!terminalMirror.start(context.subscriptions)) {
+      logAction(`terminal mirror off: ${terminalMirror.reason}`);
+      if (terminalMirror.reason === 'proposal') reloadForStaleManifest();
+    }
+  } catch (e) { logAction(`terminal mirror error: ${e.message}`); }
   startAllTunnelsAuto();
 
   try {

@@ -3,6 +3,53 @@
 const fs = require('fs');
 const path = require('path');
 const { randomUUID } = require('crypto');
+const { execFileSync } = require('child_process');
+
+let cachedUserPath = null;
+
+function readWindowsUserPath() {
+  if (cachedUserPath !== null) return cachedUserPath;
+  const fallback = [
+    process.env.APPDATA && path.join(process.env.APPDATA, 'npm'),
+    process.env.LOCALAPPDATA && path.join(process.env.LOCALAPPDATA, 'agy', 'bin'),
+    process.env.USERPROFILE && path.join(process.env.USERPROFILE, '.local', 'bin'),
+    process.env.USERPROFILE && path.join(process.env.USERPROFILE, '.bun', 'bin')
+  ].filter(Boolean);
+  let fromReg = '';
+  try {
+    fromReg = execFileSync(
+      'powershell.exe',
+      ['-NoProfile', '-NonInteractive', '-Command', "[Console]::OutputEncoding=[Text.UTF8Encoding]::new($false); [Environment]::GetEnvironmentVariable('Path','User')"],
+      { encoding: 'utf8', timeout: 2500, windowsHide: true }
+    ).trim();
+  } catch (_) {}
+  const entries = (fromReg ? fromReg.split(';') : []).concat(fallback).map(s => s.trim()).filter(Boolean);
+  cachedUserPath = entries;
+  return cachedUserPath;
+}
+
+function buildTerminalEnv(id) {
+  const env = { REMOTE_SESSION_ID: id, REMOTE_NOTIFY_PORT: '7788' };
+  if (process.platform !== 'win32') return env;
+  const pathKey = Object.keys(process.env).find(k => k.toLowerCase() === 'path') || 'Path';
+  const current = String(process.env[pathKey] || '');
+  const npmDir = process.env.APPDATA ? path.join(process.env.APPDATA, 'npm').toLowerCase() : '';
+  const currentList = current.split(';').map(s => s.trim()).filter(Boolean);
+  const seen = new Set(currentList.map(s => s.toLowerCase()));
+  if (npmDir && seen.has(npmDir)) return env;
+  const extras = [];
+  for (const p of readWindowsUserPath()) {
+    const key = p.toLowerCase();
+    if (!seen.has(key)) {
+      seen.add(key);
+      extras.push(p);
+    }
+  }
+  if (extras.length) {
+    env[pathKey] = currentList.concat(extras).join(';');
+  }
+  return env;
+}
 
 const DEFAULT_AGENTS = [
   ['claude', 'Claude', 'claude', '#d97745'],
@@ -150,7 +197,7 @@ class AgentWorkspace {
     try {
       term = this.vscode.window.createTerminal({
         name: session.terminalName, cwd,
-        env: { REMOTE_SESSION_ID: id, REMOTE_NOTIFY_PORT: '7788' }
+        env: buildTerminalEnv(id)
       });
       this.termIds.set(term, id);
       this.bindings.set(id, term);

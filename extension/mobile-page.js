@@ -546,6 +546,53 @@ function getIphoneWebAppHtml() {
       .tools-panel .cmd-grid { grid-template-columns: repeat(auto-fit, minmax(115px, 1fr)); }
       body:not(.fs) .dock { grid-template-columns: minmax(285px, 0.82fr) minmax(0, 1.5fr); align-items: center; column-gap: 20px; padding-inline: max(var(--gutter-l), calc((100% - 1560px) / 2)) max(var(--gutter-r), calc((100% - 1560px) / 2)); }
     }
+    /* 채팅 보기: 터미널 글자를 휴대폰 폭에 맞춰 다시 줄바꿈한다. 색은 PC 터미널(흰 바탕) 설정과 같게 둔다 */
+    .term-text {
+      display: none; min-height: 100%; padding: 10px 12px 16px;
+      background: #ffffff; color: #1d1d1f;
+      font-family: ui-monospace, "SF Mono", Menlo, "Cascadia Mono", Consolas, "Apple SD Gothic Neo", monospace;
+      font-size: var(--term-font, 12.5px); line-height: 1.45; letter-spacing: 0;
+      white-space: pre-wrap; overflow-wrap: anywhere;
+      -webkit-user-select: text; user-select: text; -webkit-touch-callout: default;
+    }
+    .term-text .tl { min-height: 1.45em; }
+    /* 전체 화면 앱(Claude·Codex 화면)은 칸 위치가 의미라 줄바꿈하지 않고 가로로 밀어 본다 */
+    .term-text.grid { white-space: pre; overflow-wrap: normal; width: max-content; min-width: 100%; box-sizing: border-box; }
+    .term-text .u { text-decoration: underline; }
+    .term-text .i { font-style: italic; }
+    .term-text .b { font-weight: 700; }
+    .term-text .d { opacity: 0.62; }
+    .term-note {
+      margin: 0 0 8px; padding: 0 0 8px; border-bottom: 1px solid #e5e5ea;
+      font-family: -apple-system, BlinkMacSystemFont, "Apple SD Gothic Neo", "Malgun Gothic", sans-serif;
+      font-size: 12px; line-height: 1.45; color: #5d687a; white-space: normal;
+    }
+    .term-empty {
+      display: grid; gap: 10px; place-items: center; text-align: center; padding: 36px 12px;
+      font-family: -apple-system, BlinkMacSystemFont, "Apple SD Gothic Neo", "Malgun Gothic", sans-serif;
+      font-size: 14px; line-height: 1.5; color: #515b6a; white-space: normal;
+    }
+    .term-empty button { min-height: 44px; padding: 0 16px; border-radius: 10px; background: #e2ebfb; color: #1559b4; font-size: 14px; font-weight: 600; }
+    .viewer.text-mode { background: #ffffff; }
+    .viewer.text-mode .img-container { display: none; }
+    .viewer.text-mode .term-text { display: block; }
+    body:not(.fs) .viewer.text-mode {
+      height: calc(100dvh - var(--dock-h, 120px) - var(--ime-offset, 0px) - 190px - env(safe-area-inset-top));
+      min-height: 220px; max-height: none;
+    }
+    @media (min-width: 740px) and (min-height: 520px) {
+      body:not(.fs) .viewer.text-mode { height: max(260px, calc(100dvh - var(--dock-h, 120px) - 200px)); }
+    }
+    .text-tools { display: none; flex: 1; gap: 6px; align-items: center; }
+    .toolbar.text-mode .text-tools { display: flex; }
+    .toolbar.text-mode #clickSeg, .toolbar.text-mode #screenHint, .toolbar.text-mode #zoomSeg { display: none; }
+    .text-tools button {
+      min-width: 44px; min-height: 44px; padding: 0 10px; border-radius: 10px;
+      background: var(--fill); color: var(--blue); font-size: 14px; font-weight: 650;
+    }
+    .text-tools .text-meta { flex: 1; min-width: 0; font-size: 11px; line-height: 1.4; color: var(--label-2); overflow: hidden; text-overflow: ellipsis; }
+    .text-tools #textBottomBtn.has-new { background: var(--action); color: #fff; }
+
     /* 작업실 카드는 탭 안으로 옮겨 화면을 위로 올린다 */
     #pane-agent #workspaceRoot { margin: 8px 0 0; padding: 14px; }
     @media (prefers-reduced-motion: reduce) {
@@ -576,10 +623,11 @@ function getIphoneWebAppHtml() {
   <main class="remote-layout">
   <section class="stack" aria-label="원격 PC 화면">
     <div class="segmented" id="screenSeg">
-      <button data-v="term1" class="on" onclick="setScreenMode('term1')">⌨️ 터미널 1</button>
-      <button data-v="mon1" onclick="setScreenMode('mon1')">🖥️ 모니터 1</button>
-      <button data-v="mon2" onclick="setScreenMode('mon2')">🖥️ 모니터 2</button>
-      <button data-v="term2" onclick="setScreenMode('term2')">⌨️ 터미널 2</button>
+      <button data-v="text" class="on" onclick="setScreenMode('text')">💬 채팅</button>
+      <button data-v="term1" onclick="setScreenMode('term1')">터미널 1</button>
+      <button data-v="mon1" onclick="setScreenMode('mon1')">모니터 1</button>
+      <button data-v="mon2" onclick="setScreenMode('mon2')">모니터 2</button>
+      <button data-v="term2" onclick="setScreenMode('term2')">터미널 2</button>
     </div>
 
     <!-- 화면을 누르면 그 위치를 PC 마우스로 실제 클릭합니다 (길게 누르면 클릭 종류 전환) -->
@@ -590,10 +638,18 @@ function getIphoneWebAppHtml() {
         <div class="sel-pin" id="selPin">시작점</div>
         <div class="drag-track" id="dragTrack" hidden></div>
       </div>
+      <!-- 채팅 보기: 선택한 작업 터미널의 글자 (길게 눌러 복사 가능) -->
+      <div class="term-text" id="termText" role="log" aria-label="선택한 터미널 내용"></div>
       <div class="placeholder" id="placeholder"><div class="spinner"></div><span id="placeholderText">화면 불러오는 중</span></div>
     </div>
 
-    <div class="toolbar">
+    <div class="toolbar" id="screenToolbar">
+      <div class="text-tools" id="textTools" role="group" aria-label="채팅 보기 도구">
+        <button onclick="changeTermFont(-1)" aria-label="글자 작게">가−</button>
+        <button onclick="changeTermFont(1)" aria-label="글자 크게">가+</button>
+        <span class="text-meta" id="textMeta"></span>
+        <button id="textBottomBtn" onclick="scrollTextToBottom()" aria-label="맨 아래로">↓ 최신</button>
+      </div>
       <div class="segmented" id="clickSeg" role="group" aria-label="PC 화면 조작 모드">
         <button data-v="left" aria-pressed="true" class="on" onclick="setClickType('left')">클릭</button>
         <button data-v="double" aria-pressed="false" onclick="setClickType('double')">더블</button>
@@ -616,7 +672,8 @@ function getIphoneWebAppHtml() {
   <!-- 전체화면일 때만 보이는 떠 있는 조작 막대 -->
   <div class="fs-bar" role="toolbar" aria-label="전체화면 조작">
     <div class="segmented" id="fsScreenSeg">
-      <button data-v="term1" class="on" onclick="setScreenMode('term1')">터미널 1</button>
+      <button data-v="text" class="on" onclick="setScreenMode('text')">채팅</button>
+      <button data-v="term1" onclick="setScreenMode('term1')">터미널 1</button>
       <button data-v="mon1" onclick="setScreenMode('mon1')">모니터 1</button>
       <button data-v="mon2" onclick="setScreenMode('mon2')">모니터 2</button>
       <button data-v="term2" onclick="setScreenMode('term2')">터미널 2</button>
@@ -740,6 +797,12 @@ function getIphoneWebAppHtml() {
         <button class="key" onclick="sendKey('esc')">esc<small>취소</small></button>
       </div>
       <div class="keyrow c4">
+        <button class="key" onclick="sendKey('shiftleft', 'Shift+←')" aria-label="Shift 왼쪽">⇧←<small>Shift</small></button>
+        <button class="key" onclick="sendKey('shiftright', 'Shift+→')" aria-label="Shift 오른쪽">⇧→<small>Shift</small></button>
+        <button class="key" onclick="sendKey('tab')">⇥<small>Tab</small></button>
+        <button class="key" onclick="sendKey('shifttab', 'Shift+Tab')">⇧⇥<small>모드 전환</small></button>
+      </div>
+      <div class="keyrow c4">
         <button class="key" onclick="scrollTerm('upPage')">⇞<small>터미널 위</small></button>
         <button class="key" onclick="scrollTerm('downPage')">⇟<small>터미널 아래</small></button>
         <button class="key" onclick="mouseWheel('up')">▴<small>휠 위</small></button>
@@ -806,8 +869,14 @@ function getIphoneWebAppHtml() {
       <button class="dock-key tint" onclick="sendKey('yes', '예 (y + Enter)')">예<small>y ⏎</small></button>
       <button class="dock-key" onclick="sendKey('up')" aria-label="위">↑<small>위</small></button>
       <button class="dock-key" onclick="sendKey('down')" aria-label="아래">↓<small>아래</small></button>
-      <button class="dock-key" onclick="sendKey('esc')">esc<small>취소</small></button>
       <button class="dock-key danger" onclick="sendKey('ctrlc', '중단 (Ctrl+C)')">⌃C<small>중단</small></button>
+      <button class="dock-key" onclick="mouseWheel('up')" aria-label="마우스 휠 위">▲<small>휠 위</small></button>
+      <button class="dock-key" onclick="sendKey('left')" aria-label="왼쪽">←<small>왼쪽</small></button>
+      <button class="dock-key" onclick="sendKey('right')" aria-label="오른쪽">→<small>오른쪽</small></button>
+      <button class="dock-key" onclick="sendKey('shiftleft', 'Shift+←')" aria-label="Shift 왼쪽">⇧←<small>Shift</small></button>
+      <button class="dock-key" onclick="sendKey('shifttab', 'Shift+Tab')" aria-label="Shift Tab">⇧⇥<small>모드</small></button>
+      <button class="dock-key" onclick="sendKey('esc')">esc<small>취소</small></button>
+      <button class="dock-key" onclick="mouseWheel('down')" aria-label="마우스 휠 아래">▼<small>휠 아래</small></button>
     </div>
     </div>
     <div class="dock-compose">
@@ -854,7 +923,7 @@ function getIphoneWebAppHtml() {
     var liveOn = true;
     var online = true;
     var hostName = '';
-    var captureMode = 'term1'; // 'term1' | 'mon1' | 'mon2' | 'term2'
+    var captureMode = 'text';  // 'text'(채팅) | 'term1' | 'mon1' | 'mon2' | 'term2'
     var clickType = 'left';    // 클릭, 더블클릭, 우클릭, 드래그, 선택·복사
     var inputTarget = 'term';  // 'term' | 'pc'
     var busySnap = false;
@@ -916,13 +985,25 @@ function getIphoneWebAppHtml() {
       return data;
     }
 
-    function setScreenMode(m) {
+    // auto: 처음 열 때처럼 사용자가 고르지 않은 전환. 채팅 보기를 쓸 수 없으면 조용히 터미널 화면으로 돌린다.
+    function setScreenMode(m, auto) {
       hideSelPin();
       captureMode = m;
+      textState.auto = !!auto;
       setSeg('screenSeg', m);
       setSeg('fsScreenSeg', m);
+      var textMode = m === 'text';
+      el('viewerWrap').classList.toggle('text-mode', textMode);
+      el('screenToolbar').classList.toggle('text-mode', textMode);
       // 모니터 전체(화면 1·2)를 볼 때는 카톡·일반 창 입력이 바로 되도록 '클릭한 PC 창으로' 자동 전환
       setTarget(m === 'mon1' || m === 'mon2' ? 'pc' : 'term');
+      if (textMode) {
+        resetScreenGesture();
+        textState.version = -1;
+        el('placeholder').classList.add('hidden');
+        refreshText();
+        return;
+      }
       // 모니터 전체는 한눈에 보이게 1배, 터미널은 글자가 잘 읽히게 1.75배
       setZoom(m === 'mon1' || m === 'mon2' ? 100 : 175);
       el('placeholder').classList.remove('hidden');
@@ -1527,6 +1608,7 @@ function getIphoneWebAppHtml() {
     // 그때 들어온 새로고침은 버리지 않고, 끝나자마자 한 번 더 찍어 클릭 결과를 바로 보여준다.
     var snapAgain = false;
     async function refreshScreen() {
+      if (captureMode === 'text') { refreshText(); return; }
       if (busySnap) { snapAgain = true; return; }
       busySnap = true;
       snapAgain = false;
@@ -1549,6 +1631,187 @@ function getIphoneWebAppHtml() {
       busySnap = false;
       renderStatus();
       if (snapAgain) refreshScreen();
+    }
+
+    // ---- 채팅 보기: 선택한 작업 터미널의 글자 화면 ----
+    // PC가 보낸 줄은 [글자, 글자색, 배경색, 모양] 묶음. 색 번호는 PC 터미널 설정(흰 바탕 팔레트)으로 바꾼다.
+    var textState = { id: '', version: -1, busy: false, again: false, auto: false, available: null, hasNew: false };
+    var TERM_FG = '#1d1d1f', TERM_BG = '#ffffff';
+    var ANSI16 = ['#1d1d1f', '#d70015', '#248a3d', '#b25000', '#0040dd', '#8944ab', '#0071a4', '#6e6e73',
+      '#8e8e93', '#ff3b30', '#28a745', '#c93400', '#007aff', '#af52de', '#0090c0', '#aeaeb2'];
+    var TERM_FONTS = [10.5, 11.5, 12.5, 14, 15.5, 17];
+    var termFontIndex = 2;
+    var TEXT_OFF_MSG = '채팅 보기는 PC에서 VS Code를 한 번 완전히 껐다 켜면 켜져요. 그 전에는 터미널 화면으로 볼 수 있어요.';
+
+    function xtermColor(c) {
+      if (typeof c === 'string') return c;
+      if (c < 16) return ANSI16[c];
+      if (c < 232) {
+        var n = c - 16, f = function (v) { return v ? v * 40 + 55 : 0; };
+        return 'rgb(' + f(Math.floor(n / 36)) + ',' + f(Math.floor(n / 6) % 6) + ',' + f(n % 6) + ')';
+      }
+      var g = 8 + (c - 232) * 10;
+      return 'rgb(' + g + ',' + g + ',' + g + ')';
+    }
+
+    function textRun(run) {
+      if (run.length === 1) return document.createTextNode(run[0]);
+      var span = document.createElement('span');
+      var flags = run[3] || 0;
+      var fg = run[1] === null || run[1] === undefined ? null : xtermColor(run[1]);
+      var bg = run[2] === null || run[2] === undefined ? null : xtermColor(run[2]);
+      if (flags & 16) { var swap = fg; fg = bg || TERM_BG; bg = swap || TERM_FG; }
+      if (fg) span.style.color = fg;
+      if (bg) span.style.backgroundColor = bg;
+      span.className = (flags & 1 ? 'b ' : '') + (flags & 2 ? 'd ' : '') + (flags & 4 ? 'i ' : '') + (flags & 8 ? 'u' : '');
+      span.textContent = run[0];
+      return span;
+    }
+
+    function textAtBottom() {
+      var v = el('viewerWrap');
+      return v.scrollHeight - v.scrollTop - v.clientHeight < 40;
+    }
+
+    function markTextNew(on) {
+      textState.hasNew = on;
+      el('textBottomBtn').classList.toggle('has-new', on);
+    }
+
+    function scrollTextToBottom() {
+      var v = el('viewerWrap');
+      v.scrollTop = v.scrollHeight;
+      markTextNew(false);
+    }
+
+    el('viewerWrap').addEventListener('scroll', function () {
+      if (captureMode === 'text' && textState.hasNew && textAtBottom()) markTextNew(false);
+    }, { passive: true });
+    // 빠른 키를 펼치거나 키보드가 올라와 채팅 칸이 줄어도, 최신 글을 보던 중이면 계속 맨 아래를 보여 준다
+    if (window.ResizeObserver) {
+      new ResizeObserver(function () {
+        if (captureMode === 'text' && !textState.hasNew) scrollTextToBottom();
+      }).observe(el('viewerWrap'));
+    }
+
+    function renderTextEmpty(message, action) {
+      textState.version = -1;
+      el('textMeta').textContent = '';
+      var wrap = document.createElement('div');
+      wrap.className = 'term-empty';
+      var p = document.createElement('p');
+      p.textContent = message;
+      wrap.appendChild(p);
+      if (action === 'pick') {
+        var pick = document.createElement('button');
+        pick.textContent = '작업 고르기';
+        pick.onclick = openWorkspaceTab;
+        wrap.appendChild(pick);
+      } else if (action === 'screen') {
+        var screen = document.createElement('button');
+        screen.textContent = '터미널 화면으로 보기';
+        screen.onclick = function () { setScreenMode('term1'); };
+        wrap.appendChild(screen);
+      }
+      el('termText').classList.remove('grid');
+      el('termText').replaceChildren(wrap);
+    }
+
+    // 글자를 길게 눌러 고르는 중에는 화면을 바꾸지 않는다 (선택이 풀리지 않게). 다음 갱신 때 다시 받는다.
+    function renderTextLines(data) {
+      var box = el('termText');
+      var sel = window.getSelection ? window.getSelection() : null;
+      if (sel && !sel.isCollapsed && box.contains(sel.anchorNode)) return false;
+      var since = data.since ? new Date(data.since) : null;
+      el('textMeta').textContent = (since ? since.toLocaleTimeString('ko-KR', { hour: '2-digit', minute: '2-digit' }) + '부터 받은 출력' : '') +
+        (data.alt ? ' · 전체 화면 앱' : '') +
+        (data.sized === false ? ' · PC 터미널 크기를 한 번 바꾸면 글자가 바르게 맞아요' : '');
+      if (!data.lines.length) {
+        renderTextEmpty('아직 받은 출력이 없어요. PC 터미널에 새 글자가 나오면 여기에 보여요. 그 전 내용은 터미널 화면에서 볼 수 있어요.', 'screen');
+        return true;
+      }
+      box.classList.toggle('grid', !!data.alt);
+      var stick = textAtBottom() || box.firstChild === null || box.querySelector('.term-empty');
+      var frag = document.createDocumentFragment();
+      data.lines.forEach(function (line) {
+        var div = document.createElement('div');
+        div.className = 'tl';
+        line.forEach(function (run) { div.appendChild(textRun(run)); });
+        frag.appendChild(div);
+      });
+      box.replaceChildren(frag);
+      if (stick) scrollTextToBottom();
+      else markTextNew(true);
+      return true;
+    }
+
+    async function refreshText() {
+      if (textState.busy) { textState.again = true; return; }
+      var ui = window.AgentWorkspaceUI;
+      // VS Code가 꺼져 대신 뜬 서버(standalone)에는 터미널이 없다
+      if (ui && !ui.available && textState.auto) { setScreenMode('term1'); return; }
+      if (!ui || !ui.hasTarget) {
+        textState.id = '';
+        renderTextEmpty('작업실에서 열린 작업을 고르면 그 터미널 내용이 여기에 글자로 나와요.', 'pick');
+        return;
+      }
+      var id = ui.selectedTerminalId;
+      if (id !== textState.id) { textState.id = id; textState.version = -1; }
+      textState.busy = true;
+      textState.again = false;
+      try {
+        var res = await fetch('/api/terminal-text?id=' + encodeURIComponent(id) + '&since=' + textState.version);
+        var data = await res.json().catch(function () { return null; });
+        online = true;
+        if (captureMode === 'text' && id === textState.id) {
+          if (!data) {
+            if (textState.auto) setScreenMode('term1');
+            else renderTextEmpty('VS Code 연결을 기다리고 있어요. 그동안 터미널 화면으로 볼 수 있어요.', 'screen');
+          } else if (data.available === false) {
+            textState.available = false;
+            if (textState.auto) {
+              setScreenMode('term1');
+              showToast('채팅 보기는 PC에서 VS Code를 다시 켜면 쓸 수 있어요');
+            } else {
+              renderTextEmpty(TEXT_OFF_MSG, 'screen');
+            }
+          } else if (!data.ok) {
+            renderTextEmpty(data.error || '터미널 내용을 가져오지 못했어요.', 'pick');
+          } else {
+            textState.available = true;
+            if (!data.unchanged && renderTextLines(data)) textState.version = data.version;
+          }
+        }
+      } catch (e) {
+        online = false;
+      }
+      textState.busy = false;
+      renderStatus();
+      if (textState.again) refreshText();
+    }
+
+    function applyTermFont() {
+      el('viewerWrap').style.setProperty('--term-font', TERM_FONTS[termFontIndex] + 'px');
+    }
+
+    function changeTermFont(step) {
+      termFontIndex = clamp(termFontIndex + step, 0, TERM_FONTS.length - 1);
+      applyTermFont();
+      try { localStorage.setItem('remote.termFont', String(termFontIndex)); } catch (e) {}
+      if (textState.hasNew === false) scrollTextToBottom();
+    }
+
+    (function restoreTermFont() {
+      try {
+        var saved = Number(localStorage.getItem('remote.termFont'));
+        if (localStorage.getItem('remote.termFont') !== null && saved >= 0 && saved < TERM_FONTS.length) termFontIndex = saved;
+      } catch (e) {}
+      applyTermFont();
+    })();
+
+    // 작업을 고르면 채팅 보기로 연다. 아직 채팅 보기를 쓸 수 없는 PC면 터미널 화면으로 연다.
+    function showSelectedTerminal() {
+      setScreenMode(textState.available === false ? 'term1' : 'text', true);
     }
 
     // ---- 작업 알림 (웹 푸시) ----
@@ -1738,7 +2001,7 @@ function getIphoneWebAppHtml() {
     renderCustomCmds();
     syncSend();
     loadState();
-    refreshScreen();
+    setScreenMode('text', true);
     // 사파리가 백그라운드일 때는 캡처를 멈춰 PC와 배터리 부담을 줄인다
     setInterval(function () { if (liveOn && !document.hidden) refreshScreen(); }, 700);
     setInterval(function () { if (!document.hidden) loadState(); }, 3000);
