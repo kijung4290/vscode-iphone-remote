@@ -556,8 +556,19 @@ function getIphoneWebAppHtml() {
       -webkit-user-select: text; user-select: text; -webkit-touch-callout: default;
     }
     .term-text .tl { min-height: 1.45em; }
-    /* 전체 화면 앱(Claude·Codex 화면)은 칸 위치가 의미라 줄바꿈하지 않고 가로로 밀어 본다 */
+    /* ⇆ 버튼: 표·상자처럼 칸 위치가 중요한 화면은 줄바꿈 없이 가로로 밀어 본다 */
     .term-text.grid { white-space: pre; overflow-wrap: normal; width: max-content; min-width: 100%; box-sizing: border-box; }
+    /* 전체 화면 앱의 옆 창(대시보드 등)은 접어서 위에 둔다 */
+    .term-side { margin: 0 0 8px; padding: 0 0 8px; border-bottom: 1px solid #e5e5ea; }
+    .term-side summary {
+      min-height: 36px; display: flex; align-items: center; gap: 6px; cursor: pointer;
+      font-family: -apple-system, BlinkMacSystemFont, "Apple SD Gothic Neo", "Malgun Gothic", sans-serif;
+      font-size: 12px; color: #5d687a; list-style: none;
+    }
+    .term-side summary::-webkit-details-marker { display: none; }
+    .term-side summary::before { content: '▸'; transition: transform 0.15s; }
+    .term-side[open] summary::before { transform: rotate(90deg); }
+    .text-tools #textWrapBtn[aria-pressed="true"] { background: var(--blue); color: #fff; }
     .term-text .u { text-decoration: underline; }
     .term-text .i { font-style: italic; }
     .term-text .b { font-weight: 700; }
@@ -583,14 +594,15 @@ function getIphoneWebAppHtml() {
     @media (min-width: 740px) and (min-height: 520px) {
       body:not(.fs) .viewer.text-mode { height: max(260px, calc(100dvh - var(--dock-h, 120px) - 200px)); }
     }
-    .text-tools { display: none; flex: 1; gap: 6px; align-items: center; }
+    .text-tools { display: none; flex: 1; min-width: 0; gap: 6px; align-items: center; }
     .toolbar.text-mode .text-tools { display: flex; }
     .toolbar.text-mode #clickSeg, .toolbar.text-mode #screenHint, .toolbar.text-mode #zoomSeg { display: none; }
     .text-tools button {
       min-width: 44px; min-height: 44px; padding: 0 10px; border-radius: 10px;
       background: var(--fill); color: var(--blue); font-size: 14px; font-weight: 650;
     }
-    .text-tools .text-meta { flex: 1; min-width: 0; font-size: 11px; line-height: 1.4; color: var(--label-2); overflow: hidden; text-overflow: ellipsis; }
+    .text-tools .text-meta { flex: 1; min-width: 0; font-size: 11px; line-height: 1.4; color: var(--label-2); overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+    .term-text .tl.rule { white-space: pre; overflow: hidden; }
     .text-tools #textBottomBtn.has-new { background: var(--action); color: #fff; }
 
     /* 작업실 카드는 탭 안으로 옮겨 화면을 위로 올린다 */
@@ -647,6 +659,7 @@ function getIphoneWebAppHtml() {
       <div class="text-tools" id="textTools" role="group" aria-label="채팅 보기 도구">
         <button onclick="changeTermFont(-1)" aria-label="글자 작게">가−</button>
         <button onclick="changeTermFont(1)" aria-label="글자 크게">가+</button>
+        <button id="textWrapBtn" onclick="toggleTextWrap()" aria-pressed="false" aria-label="줄바꿈 없이 가로로 보기">⇆</button>
         <span class="text-meta" id="textMeta"></span>
         <button id="textBottomBtn" onclick="scrollTextToBottom()" aria-label="맨 아래로">↓ 최신</button>
       </div>
@@ -1635,7 +1648,7 @@ function getIphoneWebAppHtml() {
 
     // ---- 채팅 보기: 선택한 작업 터미널의 글자 화면 ----
     // PC가 보낸 줄은 [글자, 글자색, 배경색, 모양] 묶음. 색 번호는 PC 터미널 설정(흰 바탕 팔레트)으로 바꾼다.
-    var textState = { id: '', version: -1, busy: false, again: false, auto: false, available: null, hasNew: false };
+    var textState = { id: '', version: -1, busy: false, again: false, auto: false, available: null, hasNew: false, noWrap: false, sideOpen: false };
     var TERM_FG = '#1d1d1f', TERM_BG = '#ffffff';
     var ANSI16 = ['#1d1d1f', '#d70015', '#248a3d', '#b25000', '#0040dd', '#8944ab', '#0071a4', '#6e6e73',
       '#8e8e93', '#ff3b30', '#28a745', '#c93400', '#007aff', '#af52de', '#0090c0', '#aeaeb2'];
@@ -1666,6 +1679,66 @@ function getIphoneWebAppHtml() {
       span.className = (flags & 1 ? 'b ' : '') + (flags & 2 ? 'd ' : '') + (flags & 4 ? 'i ' : '') + (flags & 8 ? 'u' : '');
       span.textContent = run[0];
       return span;
+    }
+
+    // ---- 휴대폰 폭으로 다시 읽기 좋게: 앱이 직접 끊은 줄 잇기, 상자 테두리 정리 ----
+    function cellsOf(s) {
+      var n = 0;
+      for (var i = 0; i < s.length; i++) {
+        var c = s.codePointAt(i);
+        if (c > 0xffff) i++;
+        n += (c >= 0x1100 && c <= 0x115f) || (c >= 0x2e80 && c <= 0xa4cf) || (c >= 0xac00 && c <= 0xd7a3) ||
+          (c >= 0xf900 && c <= 0xfaff) || (c >= 0xff00 && c <= 0xff60) || (c >= 0x1f300 && c <= 0x1faff) ? 2 : 1;
+      }
+      return n;
+    }
+    function runsText(runs) { return runs.map(function (r) { return r[0]; }).join(''); }
+    // 글자 위치 a~b만 남긴다 (색 묶음은 그대로)
+    function sliceRuns(runs, a, b) {
+      var out = [], pos = 0;
+      runs.forEach(function (r) {
+        var s = Math.max(a, pos), e = Math.min(b, pos + r[0].length);
+        if (s < e) { var copy = r.slice(); copy[0] = r[0].slice(s - pos, e - pos); out.push(copy); }
+        pos += r[0].length;
+      });
+      return out;
+    }
+    // 이 페이지는 템플릿 문자열 안에 있어서 정규식의 역슬래시를 두 번 써야 브라우저에 하나로 간다
+    var BOX_ONLY = /^[\\s╭╮╰╯┌┐└┘├┤┬┴┼─━═│┃║▔▁╌╍┄┅]+$/;
+    var BOX_SIDES = /^(\\s*[│┃║]\\s?)(.*?)\\s*[│┃║]\\s*$/;
+    var LINE_MARK = /^([●•◦▪⎿❯>│┃├└╭╰⏺✶✻✢*+·-]|\\d+[.)]\\s)/;
+
+    // 앱은 자기 칸 폭(w)에 맞춰 줄을 끊어 보낸다. 다음 줄 첫 낱말이 앞줄에 들어갈 자리가 없었으면 끊은 줄로 보고 잇는다.
+    // 글머리(●, ⎿, 숫자. 등)로 시작하거나 들여쓰기가 없는 줄은 새 줄로 둔다. 애매하면 잇지 않는다.
+    function readableLines(lines, w) {
+      var out = [];
+      lines.forEach(function (runs) {
+        var text = runsText(runs);
+        var box = BOX_SIDES.exec(text);
+        if (BOX_ONLY.test(text) && text.trim()) { out.push({ runs: runs, rule: true }); return; }
+        if (box) { // 상자 안 줄: 양옆 테두리를 떼어 휴대폰에서 테두리만 따로 넘어가지 않게 한다
+          runs = sliceRuns(runs, box[1].length, box[1].length + box[2].length);
+          text = box[2];
+        }
+        var prev = out[out.length - 1];
+        var indent = text.length - text.replace(/^ +/, '').length;
+        var rest = text.slice(indent);
+        if (w && prev && !prev.rule && !box && indent > 0 && rest && indent >= prev.indent && !LINE_MARK.test(rest) && /[^ ]$/.test(prev.last)) {
+          var used = cellsOf(prev.last);
+          var word = rest.split(' ')[0];
+          if (used + 1 + cellsOf(word) > w) {
+            // 한 줄보다 긴 낱말(경로·주소)만 중간에서 잘린다. 그때는 띄어 쓰지 않고 붙인다.
+            var lastWord = prev.last.split(' ').pop();
+            var gap = used >= w - 1 && cellsOf(lastWord) + cellsOf(word) > w - indent ? '' : ' ';
+            if (gap) prev.runs.push([gap]);
+            prev.runs = prev.runs.concat(sliceRuns(runs, indent, text.length));
+            prev.last = text;
+            return;
+          }
+        }
+        out.push({ runs: runs, last: text, indent: indent });
+      });
+      return out;
     }
 
     function textAtBottom() {
@@ -1723,22 +1796,40 @@ function getIphoneWebAppHtml() {
       var sel = window.getSelection ? window.getSelection() : null;
       if (sel && !sel.isCollapsed && box.contains(sel.anchorNode)) return false;
       var since = data.since ? new Date(data.since) : null;
-      el('textMeta').textContent = (since ? since.toLocaleTimeString('ko-KR', { hour: '2-digit', minute: '2-digit' }) + '부터 받은 출력' : '') +
-        (data.alt ? ' · 전체 화면 앱' : '') +
-        (data.sized === false ? ' · PC 터미널 크기를 한 번 바꾸면 글자가 바르게 맞아요' : '');
+      var meta = el('textMeta');
+      meta.textContent = (data.sized === false ? '크기 확인 중' : since ? since.toLocaleTimeString('ko-KR', { hour: 'numeric', minute: '2-digit' }) + '부터' : '') +
+        (data.alt ? ' · 전체 화면' : '');
+      meta.title = data.sized === false ? 'PC 터미널 크기를 아직 몰라요. PC에서 터미널 크기를 한 번 바꾸거나 새 출력이 나오면 맞춰져요.' : '이 시각부터 받은 출력이에요. 그 전 내용은 터미널 화면에서 보세요.';
       if (!data.lines.length) {
         renderTextEmpty('아직 받은 출력이 없어요. PC 터미널에 새 글자가 나오면 여기에 보여요. 그 전 내용은 터미널 화면에서 볼 수 있어요.', 'screen');
         return true;
       }
-      box.classList.toggle('grid', !!data.alt);
+      box.classList.toggle('grid', textState.noWrap);
       var stick = textAtBottom() || box.firstChild === null || box.querySelector('.term-empty');
       var frag = document.createDocumentFragment();
-      data.lines.forEach(function (line) {
-        var div = document.createElement('div');
-        div.className = 'tl';
-        line.forEach(function (run) { div.appendChild(textRun(run)); });
-        frag.appendChild(div);
-      });
+      // 줄바꿈 모드에서 전체 화면 앱이면 휴대폰 폭으로 읽기 좋게 다시 정리한다. ⇆(가로 보기)는 PC 줄 그대로.
+      function appendLines(target, lines, w) {
+        var items = textState.noWrap ? lines.map(function (runs) { return { runs: runs }; }) : readableLines(lines, w);
+        items.forEach(function (item) {
+          var div = document.createElement('div');
+          div.className = item.rule ? 'tl rule' : 'tl';
+          item.runs.forEach(function (run) { div.appendChild(textRun(run)); });
+          target.appendChild(div);
+        });
+      }
+      // 옆 창은 접어 두고, 펼친 상태는 0.7초마다 다시 그려도 유지한다
+      if (data.side && data.side.length) {
+        var side = document.createElement('details');
+        side.className = 'term-side';
+        side.open = textState.sideOpen;
+        side.ontoggle = function () { textState.sideOpen = side.open; };
+        var summary = document.createElement('summary');
+        summary.textContent = '옆 창 ' + data.side.length + '줄 (대시보드)';
+        side.appendChild(summary);
+        appendLines(side, data.side);
+        frag.appendChild(side);
+      }
+      appendLines(frag, data.lines, data.w);
       box.replaceChildren(frag);
       if (stick) scrollTextToBottom();
       else markTextNew(true);
@@ -1805,9 +1896,20 @@ function getIphoneWebAppHtml() {
       try {
         var saved = Number(localStorage.getItem('remote.termFont'));
         if (localStorage.getItem('remote.termFont') !== null && saved >= 0 && saved < TERM_FONTS.length) termFontIndex = saved;
+        textState.noWrap = localStorage.getItem('remote.termNoWrap') === '1';
       } catch (e) {}
       applyTermFont();
+      el('textWrapBtn').setAttribute('aria-pressed', String(textState.noWrap));
     })();
+
+    // ⇆: 줄바꿈 없이 PC 화면 줄 그대로 가로로 밀어 보기 (표·상자 화면용). 기본은 휴대폰 폭에 맞춰 줄바꿈.
+    function toggleTextWrap() {
+      textState.noWrap = !textState.noWrap;
+      el('termText').classList.toggle('grid', textState.noWrap);
+      el('textWrapBtn').setAttribute('aria-pressed', String(textState.noWrap));
+      try { localStorage.setItem('remote.termNoWrap', textState.noWrap ? '1' : '0'); } catch (e) {}
+      if (!textState.hasNew) scrollTextToBottom();
+    }
 
     // 작업을 고르면 채팅 보기로 연다. 아직 채팅 보기를 쓸 수 없는 PC면 터미널 화면으로 연다.
     function showSelectedTerminal() {
