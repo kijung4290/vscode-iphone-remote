@@ -1,0 +1,1755 @@
+'use strict';
+
+function getIphoneWebAppHtml() {
+  return `<!DOCTYPE html>
+<html lang="ko">
+<head>
+  <meta charset="UTF-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
+  <meta name="apple-mobile-web-app-capable" content="yes">
+  <meta name="mobile-web-app-capable" content="yes">
+  <meta name="apple-mobile-web-app-status-bar-style" content="black-translucent">
+  <meta name="apple-mobile-web-app-title" content="원격 제어">
+  <meta name="theme-color" content="#202227" media="(prefers-color-scheme: dark)">
+  <meta name="theme-color" content="#f6f7f9" media="(prefers-color-scheme: light)">
+  <title>AI 작업실 · 원격 제어</title>
+  <link rel="stylesheet" href="/workspace-ui.css">
+  <link rel="manifest" href="/manifest.webmanifest">
+  <link rel="apple-touch-icon" href="/icon-180.png">
+  <style>
+    /* 흑연과 실버 바탕에 선택 상태와 주요 동작을 파란색으로 표시한다. */
+    :root {
+      color-scheme: dark;
+      --bg: #202227;
+      --grouped: #2a2d33;
+      --field-bg: #22252a;
+      --fill: #353840;
+      --thumb: #494d57;
+      --sep: #484c56;
+      --edge-light: rgba(255, 255, 255, 0.10);
+      --label: #f1f3f6;
+      --label-2: #c0c6d0;
+      --label-3: #a4adbc;
+      --bar: rgba(43, 46, 53, 0.86);
+      --blue: #9bc2ff;
+      --accent-fill: #2c3d59;
+      --accent-stroke: #56729a;
+      --action-bg: #2255ab;
+      --action: linear-gradient(180deg, #2c66bf, var(--action-bg));
+      --green: #8bd5a4;
+      --red: #ff9a9f;
+      --orange: #efbd7b;
+      --shadow: 0 1px 3px rgba(0, 0, 0, 0.4);
+      --panel-shadow: 0 12px 30px rgba(0, 0, 0, 0.26);
+      --dialog-shadow: 0 20px 64px rgba(0, 0, 0, 0.52);
+    }
+    @media (prefers-color-scheme: light) {
+      :root {
+        color-scheme: light;
+        --bg: #edf0f4;
+        --grouped: #fafbfc;
+        --field-bg: #ffffff;
+        --fill: #e7eaf0;
+        --thumb: #ffffff;
+        --sep: #cdd3dd;
+        --edge-light: rgba(255, 255, 255, 0.94);
+        --label: #242830;
+        --label-2: #515b6a;
+        --label-3: #5d687a;
+        --bar: rgba(248, 249, 252, 0.86);
+        --blue: #1559b4;
+        --accent-fill: #e2ebfb;
+        --accent-stroke: #a5bee6;
+        --action-bg: #1a50a4;
+        --action: linear-gradient(180deg, #2866c8, var(--action-bg));
+        --green: #1f7049;
+        --red: #aa343d;
+        --orange: #865019;
+        --shadow: 0 1px 3px rgba(45, 55, 78, 0.15);
+        --panel-shadow: 0 12px 30px rgba(51, 63, 91, 0.13);
+        --dialog-shadow: 0 20px 64px rgba(33, 46, 74, 0.27);
+      }
+    }
+
+    * { box-sizing: border-box; margin: 0; padding: 0; -webkit-tap-highlight-color: transparent; }
+    html { -webkit-text-size-adjust: 100%; }
+    body {
+      --gutter-l: max(10px, env(safe-area-inset-left));
+      --gutter-r: max(10px, env(safe-area-inset-right));
+      font-family: -apple-system, BlinkMacSystemFont, "SF Pro Text", "Apple SD Gothic Neo", "Malgun Gothic", sans-serif;
+      font-size: 15px; line-height: 1.35; letter-spacing: -0.01em;
+      background: var(--bg); color: var(--label);
+      padding: 0 var(--gutter-r) calc(28px + env(safe-area-inset-bottom)) var(--gutter-l);
+      min-height: 100vh;
+    }
+    button {
+      font: inherit; color: inherit; background: none; border: 0;
+      cursor: pointer; touch-action: manipulation;
+      -webkit-user-select: none; user-select: none;
+      transition: opacity 0.15s ease, transform 0.15s ease, background-color 0.2s ease;
+    }
+    button:active { opacity: 0.55; }
+    button:focus-visible { outline: 2px solid var(--blue); outline-offset: 2px; }
+
+    /* 내비게이션 바: 반투명 블러 + 컴팩트 헤더 (화면 영역을 더 넓게 확보) */
+    .nav {
+      position: sticky; top: 0; z-index: 20;
+      margin: 0 calc(-1 * var(--gutter-r)) 0 calc(-1 * var(--gutter-l));
+      padding: calc(6px + env(safe-area-inset-top)) var(--gutter-r) 8px var(--gutter-l);
+      background: var(--bar);
+      -webkit-backdrop-filter: saturate(130%) blur(18px);
+      backdrop-filter: saturate(130%) blur(18px);
+      border-bottom: 1px solid var(--sep);
+      display: flex; align-items: center; justify-content: space-between; gap: 10px;
+    }
+    .nav-left { display: flex; align-items: baseline; gap: 8px; min-width: 0; }
+    .nav h1 { font-size: 21px; font-weight: 700; letter-spacing: -0.02em; line-height: 1.15; white-space: nowrap; }
+    .status { display: flex; align-items: center; gap: 5px; font-size: 12px; color: var(--label-2); white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+    .dot { width: 7px; height: 7px; border-radius: 50%; background: var(--label-3); flex: none; }
+    .dot.live { background: var(--green); animation: pulse 2s ease-in-out infinite; }
+    .dot.off { background: var(--red); }
+    @keyframes pulse { 50% { opacity: 0.35; } }
+    .nav-actions { display: flex; gap: 6px; flex: none; }
+    .icon-btn {
+      width: 44px; height: 44px; border-radius: 12px;
+      display: grid; place-items: center;
+      background: var(--fill); color: var(--blue);
+    }
+    .icon-btn.on { background: var(--accent-fill); color: var(--blue); box-shadow: inset 0 0 0 1px var(--accent-stroke); }
+    .icon-btn svg { width: 17px; height: 17px; }
+
+    /* 세그먼트 컨트롤 */
+    .segmented {
+      display: flex; padding: 2px; border-radius: 9px; background: var(--fill);
+      box-shadow: inset 0 1px 2px rgba(0, 0, 0, 0.07);
+    }
+    .segmented button {
+      flex: 1; min-width: 0; padding: 7px 4px; border-radius: 7px;
+      font-size: 13px; font-weight: 500; white-space: nowrap;
+    }
+    .segmented button.on { background: var(--thumb); color: var(--label); font-weight: 600; box-shadow: var(--shadow); }
+    .segmented button:active { opacity: 1; transform: scale(0.96); }
+
+    .stack { display: flex; flex-direction: column; gap: 8px; margin-top: 8px; }
+
+    /* 원격 화면: 좌우 여백을 줄이고 높이를 키워 시원하게 표시 */
+    .viewer {
+      position: relative; width: calc(100% + var(--gutter-l) + var(--gutter-r) - 8px);
+      margin-left: calc(-0.5 * (var(--gutter-l) + var(--gutter-r) - 8px));
+      min-height: 295px; max-height: 58vh;
+      border-radius: 14px; overflow: auto;
+      background: #15181e;
+      box-shadow: 0 0 0 1px var(--sep), 0 1px 0 1px var(--edge-light), var(--panel-shadow);
+      -webkit-overflow-scrolling: touch; scrollbar-width: none;
+    }
+    .viewer::-webkit-scrollbar { display: none; }
+    /* manipulation: 더블탭 확대 판정을 기다리지 않고 탭을 바로 클릭으로 보낸다 (스크롤·핀치는 유지) */
+    .img-container {
+      position: relative; width: 100%; display: inline-block; vertical-align: top;
+      touch-action: manipulation; cursor: pointer;
+      -webkit-touch-callout: none; -webkit-user-select: none; user-select: none;
+    }
+    .img-container img {
+      width: 100%; height: auto; display: block;
+      -webkit-touch-callout: none; -webkit-user-drag: none; pointer-events: none;
+    }
+    .img-container img:not([src]) { display: none; }
+    .img-container.is-drag-mode { touch-action: none; cursor: grab; }
+    .img-container.is-dragging { cursor: grabbing; }
+    .drag-track {
+      position: absolute; z-index: 6; height: 2px; pointer-events: none;
+      background: #64b5ff; box-shadow: 0 0 0 1px #182f48;
+      transform-origin: left center;
+    }
+    .drag-track::before, .drag-track::after {
+      content: ''; position: absolute; top: 50%; width: 8px; height: 8px;
+      border: 2px solid #fff; border-radius: 50%; background: #0a84ff;
+      transform: translate(-50%, -50%);
+    }
+    .drag-track::after { left: 100%; }
+    .placeholder {
+      position: absolute; inset: 0; display: flex; flex-direction: column;
+      align-items: center; justify-content: center; gap: 10px;
+      font-size: 13px; color: rgba(235, 235, 245, 0.6); pointer-events: none;
+    }
+    .placeholder.hidden { display: none; }
+    .spinner {
+      width: 22px; height: 22px; border-radius: 50%;
+      border: 2.5px solid rgba(235, 235, 245, 0.18); border-top-color: rgba(235, 235, 245, 0.75);
+      animation: spin 0.9s linear infinite;
+    }
+    @keyframes spin { to { transform: rotate(360deg); } }
+    .tap-ripple {
+      position: absolute; width: 34px; height: 34px; margin: -17px 0 0 -17px;
+      border-radius: 50%; pointer-events: none; display: none;
+      background: rgba(10, 132, 255, 0.35); border: 2px solid rgba(255, 255, 255, 0.9);
+      animation: ripple 0.5s cubic-bezier(0.2, 0.8, 0.2, 1) forwards;
+    }
+    @keyframes ripple {
+      0% { transform: scale(0.3); opacity: 1; }
+      100% { transform: scale(1.6); opacity: 0; }
+    }
+    .sel-pin {
+      position: absolute; z-index: 6; display: none; pointer-events: none;
+      transform: translate(-50%, -100%);
+      padding: 3px 7px; border-radius: 999px; font-size: 11px; font-weight: 700;
+      background: var(--action-bg); color: #fff;
+      box-shadow: 0 2px 8px rgba(0, 0, 0, 0.45), 0 0 0 1.5px #fff;
+    }
+    .sel-pin::after {
+      content: ''; position: absolute; left: 50%; bottom: -5px; transform: translateX(-50%);
+      border-width: 5px 5px 0; border-style: solid; border-color: var(--action-bg) transparent transparent;
+    }
+
+    .toolbar { display: flex; align-items: center; gap: 6px; flex-wrap: wrap; }
+    #clickSeg { flex: 0 0 100%; }
+    #clickSeg button, #screenSeg button, #zoomSeg button { min-height: 44px; }
+    #clickSeg [data-v="drag"].on, .fs-btn.drag-on { background: var(--action); color: #fff; }
+    .toolbar #zoomSeg { flex: none; }
+    #zoomSeg button { flex: none; min-width: 44px; padding-inline: 6px; }
+    .toolbar .icon-btn { flex: none; }
+    .screen-hint { flex: 1; margin: 0 2px; font-size: 11px; line-height: 1.45; color: var(--label-2); }
+
+    /* 원격 화면을 길게 눌렀을 때 여는 조작 메뉴 */
+    .lp-backdrop {
+      position: fixed; inset: 0; z-index: 60; display: none;
+      background: rgba(0, 0, 0, 0.25);
+    }
+    .lp-backdrop.open { display: block; }
+    .lp-menu {
+      position: fixed; z-index: 61; display: none;
+      width: min(370px, calc(100vw - 16px));
+      padding: 7px; border-radius: 15px;
+      background: rgba(28, 28, 30, 0.94); color: #fff;
+      -webkit-backdrop-filter: saturate(180%) blur(20px); backdrop-filter: saturate(180%) blur(20px);
+      box-shadow: 0 0 0 0.5px rgba(255, 255, 255, 0.18), 0 12px 32px rgba(0, 0, 0, 0.55);
+      flex-direction: column; gap: 6px; white-space: nowrap;
+    }
+    .lp-menu.open { display: flex; animation: lpPop 0.16s cubic-bezier(0.2, 0.9, 0.3, 1) forwards; }
+    .lp-row { display: grid; grid-template-columns: repeat(4, minmax(0, 1fr)); gap: 5px; }
+    .lp-row.modes { grid-template-columns: repeat(5, minmax(0, 1fr)); }
+    .lp-sep { height: 0.5px; background: rgba(255, 255, 255, 0.14); margin: 1px 2px; }
+    @keyframes lpPop {
+      0% { opacity: 0; transform: scale(0.96); }
+      100% { opacity: 1; transform: scale(1); }
+    }
+    .lp-btn {
+      min-height: 42px; padding: 5px 2px; border-radius: 10px; font-size: 12px; font-weight: 600;
+      color: rgba(235, 235, 245, 0.9); background: rgba(118, 118, 128, 0.26);
+      display: flex; flex-direction: column; align-items: center; gap: 2px;
+    }
+    .lp-btn small { font-size: 10px; font-weight: 400; color: rgba(235, 235, 245, 0.58); }
+    .lp-btn.on { background: var(--action); color: #fff; }
+    .lp-btn.on small { color: rgba(255, 255, 255, 0.85); }
+    .lp-btn.act { background: rgba(10, 132, 255, 0.22); color: #64d2ff; }
+    @media (prefers-reduced-motion: reduce) { .lp-menu.open { animation: none; } }
+
+    /* 전체화면: 아이폰 사파리는 요소 전체화면 API가 없어 화면 영역을 화면 가득 덮는 방식으로 띄운다 */
+    body.fs { overflow: hidden; }
+    body.fs .viewer {
+      position: fixed; inset: 0; z-index: 50; width: auto; min-height: 0; max-height: none; margin: 0;
+      border-radius: 0; box-shadow: none; background: #000;
+      overflow: auto;
+      padding: env(safe-area-inset-top) env(safe-area-inset-right) env(safe-area-inset-bottom) env(safe-area-inset-left);
+    }
+    /* 맞춤: 화면 전체가 한 번에 보이게 줄인다. 클릭 좌표 계산이 맞도록 이미지 상자 = 실제 그림 크기 */
+    body.fs .viewer.fit { display: flex; align-items: center; justify-content: center; }
+    body.fs .viewer.fit .img-container { width: auto; }
+    body.fs .viewer.fit .img-container img {
+      width: auto;
+      max-width: calc(100vw - env(safe-area-inset-left) - env(safe-area-inset-right));
+      max-height: calc(100vh - env(safe-area-inset-top) - env(safe-area-inset-bottom));
+      max-height: calc(100dvh - env(safe-area-inset-top) - env(safe-area-inset-bottom));
+    }
+    .fs-bar, .fs-reveal { display: none; }
+    body.fs .fs-bar {
+      position: fixed; z-index: 55; left: 50%; transform: translateX(-50%);
+      bottom: calc(10px + env(safe-area-inset-bottom));
+      width: min(520px, calc(100vw - 20px));
+      display: flex; flex-direction: column; gap: 8px; padding: 8px; border-radius: 16px;
+      color: #fff; background: rgba(28, 28, 30, 0.78);
+      -webkit-backdrop-filter: saturate(180%) blur(20px); backdrop-filter: saturate(180%) blur(20px);
+      box-shadow: 0 0 0 0.5px rgba(84, 84, 88, 0.6), 0 8px 24px rgba(0, 0, 0, 0.4);
+    }
+    body.fs .fs-bar .segmented { background: rgba(118, 118, 128, 0.24); }
+    body.fs .fs-bar .segmented button.on { background: #535862; color: #fff; }
+    .fs-row { display: flex; gap: 8px; }
+    .fs-btn {
+      flex: 1; height: 34px; border-radius: 9px; font-size: 13px; font-weight: 600;
+      background: rgba(118, 118, 128, 0.24);
+    }
+    .fs-btn.close { flex: none; width: 52px; background: var(--action); }
+    /* 가로로 눕히면 높이가 귀하니 조작 막대를 한 줄로 */
+    @media (orientation: landscape) and (max-height: 500px) {
+      body.fs .fs-bar { flex-direction: row; width: min(760px, calc(100vw - 20px)); padding: 6px; }
+      body.fs .fs-bar .segmented { flex: 1.4; }
+      body.fs .fs-bar .fs-row { flex: 1; }
+      body.fs .fs-bar .fs-btn { white-space: nowrap; min-width: 0; padding: 0 6px; }
+    }
+    body.fs.fs-bar-hidden .fs-bar { display: none; }
+    body.fs.fs-bar-hidden .fs-reveal {
+      display: grid; place-items: center;
+      position: fixed; z-index: 55;
+      right: calc(12px + env(safe-area-inset-right)); bottom: calc(12px + env(safe-area-inset-bottom));
+      width: 40px; height: 40px; border-radius: 50%; color: #fff;
+      background: rgba(28, 28, 30, 0.6);
+      -webkit-backdrop-filter: blur(20px); backdrop-filter: blur(20px);
+    }
+    .fs-reveal svg { width: 18px; height: 18px; }
+
+    /* 도구 묶음 */
+    .group-title {
+      font-size: 12px; font-weight: 600; color: var(--label-2); text-transform: uppercase;
+      margin: 16px 8px 6px;
+    }
+    .card { background: var(--grouped); border-radius: 12px; padding: 12px; box-shadow: inset 0 0 0 1px var(--sep); }
+
+    /* 직관적인 하단/중단 메뉴 탭 바 */
+    .menu-tabs {
+      display: grid; grid-template-columns: repeat(4, 1fr); gap: 6px;
+      margin-top: 12px; padding: 4px; border-radius: 12px; background: var(--grouped);
+      box-shadow: inset 0 1px 0 var(--edge-light), 0 0 0 1px var(--sep), var(--shadow);
+    }
+    .menu-tab {
+      display: flex; flex-direction: column; align-items: center; justify-content: center; gap: 3px;
+      padding: 8px 4px; border-radius: 9px; font-size: 12px; font-weight: 600; color: var(--label-2);
+    }
+    .menu-tab svg { width: 18px; height: 18px; }
+    .menu-tab.on { background: var(--accent-fill); color: var(--blue); box-shadow: inset 0 0 0 1px var(--accent-stroke); }
+    .menu-tab:active { opacity: 1; transform: scale(0.95); }
+    .tab-pane { display: none; }
+    .tab-pane.on { display: block; }
+
+    /* 자주 쓰는 명령어 (Quick Commands 그리드) */
+    .cmd-grid { display: grid; grid-template-columns: repeat(3, 1fr); gap: 8px; }
+    .cmd-btn {
+      display: flex; flex-direction: column; align-items: flex-start; justify-content: center; gap: 2px;
+      padding: 10px 11px; border-radius: 10px; background: var(--fill); text-align: left;
+      min-height: 54px;
+    }
+    .cmd-btn:active { opacity: 1; transform: scale(0.95); background: var(--thumb); }
+    .cmd-btn code {
+      font-family: ui-monospace, "SF Mono", Menlo, Consolas, monospace;
+      font-size: 13px; font-weight: 700; color: var(--blue);
+    }
+    .cmd-btn.warn code { color: var(--orange); }
+    .cmd-btn.danger code { color: var(--red); }
+    .cmd-btn span { font-size: 11.5px; color: var(--label-2); font-weight: 500; }
+
+    /* 사용자 정의 자주 쓰는 명령어 칩 */
+    .custom-cmds { display: flex; flex-wrap: wrap; gap: 7px; margin-top: 10px; }
+    .custom-chip {
+      display: inline-flex; align-items: center; gap: 6px;
+      padding: 7px 12px; border-radius: 999px; background: var(--fill);
+      font-size: 13px; font-weight: 500;
+    }
+    .custom-chip .del {
+      display: inline-grid; place-items: center; width: 16px; height: 16px;
+      border-radius: 50%; background: rgba(255, 69, 58, 0.22); color: var(--red);
+      font-size: 11px; line-height: 1;
+    }
+    .add-cmd-row { display: flex; gap: 6px; margin-top: 10px; }
+    .add-cmd-row input {
+      flex: 1; min-width: 0; border: 0; outline: none; border-radius: 10px;
+      padding: 8px 12px; background: var(--bg); color: var(--label); font: inherit; font-size: 16px;
+      box-shadow: inset 0 0 0 0.5px var(--sep);
+    }
+    .add-cmd-row button {
+      padding: 0 13px; border-radius: 10px; background: var(--fill); color: var(--blue);
+      font-size: 13px; font-weight: 600; white-space: nowrap;
+    }
+
+    /* 터미널 탭 */
+    .chips { display: flex; gap: 8px; overflow-x: auto; scrollbar-width: none; padding: 1px; }
+    .chips::-webkit-scrollbar { display: none; }
+    .chip {
+      flex: none; padding: 8px 14px; border-radius: 999px;
+      background: var(--grouped); font-size: 14px; font-weight: 500;
+    }
+    .chip.on { background: var(--accent-fill); color: var(--blue); box-shadow: inset 0 0 0 1px var(--accent-stroke); }
+    .chips-empty { font-size: 14px; color: var(--label-2); padding: 8px 4px; }
+
+    /* 입력창 (메시지 앱 스타일) */
+    .composer { display: flex; flex-direction: column; gap: 10px; }
+    .field {
+      display: flex; align-items: center; gap: 6px;
+      border-radius: 22px; padding: 4px 4px 4px 16px;
+      background: var(--bg); box-shadow: inset 0 0 0 0.5px var(--sep);
+    }
+    .field input {
+      flex: 1; min-width: 0; border: 0; outline: none; background: none;
+      color: var(--label); font: inherit; font-size: 16px; padding: 8px 0;
+    }
+    .field input::placeholder { color: var(--label-3); }
+    .send {
+      width: 44px; height: 44px; border-radius: 50%; flex: none;
+      display: grid; place-items: center; background: var(--action); color: #fff;
+    }
+    .send:disabled { background: var(--fill); color: var(--label-3); }
+    .send svg { width: 18px; height: 18px; }
+    .clip-bar { display: grid; gap: 6px; grid-template-columns: repeat(auto-fit, minmax(min(100%, 108px), 1fr)); }
+    .clip-btn {
+      min-width: 0; min-height: 44px; padding: 8px 4px; border-radius: 9px;
+      background: var(--fill); color: var(--label); font-size: 12.5px; font-weight: 600;
+      white-space: nowrap; text-align: center;
+    }
+    .clip-btn.primary { background: var(--accent-fill); color: var(--blue); }
+    .clip-btn.clear { color: var(--label-2); }
+    .clip-btn:active { opacity: 1; transform: scale(0.95); background: var(--thumb); }
+
+    /* 키 패드 */
+    .keys { display: flex; flex-direction: column; gap: 8px; }
+    .keyrow { display: grid; gap: 8px; }
+    .keyrow.c4 { grid-template-columns: repeat(4, 1fr); }
+    .keyrow.c5 { grid-template-columns: repeat(5, 1fr); }
+    .key {
+      height: 52px; border-radius: 10px; background: var(--fill);
+      display: flex; flex-direction: column; align-items: center; justify-content: center; gap: 1px;
+      font-size: 17px; font-weight: 500;
+    }
+    .key small { font-size: 11px; font-weight: 400; color: var(--label-2); }
+    .key.tint { color: var(--green); }
+    .key.danger { color: var(--red); }
+    .key:active { opacity: 1; transform: scale(0.94); background: var(--thumb); }
+
+    /* AI 에이전트 목록 (설정 앱 스타일) */
+    .list { background: var(--grouped); border-radius: 12px; overflow: hidden; }
+    .row {
+      width: 100%; display: flex; align-items: center; gap: 12px;
+      padding: 0 16px; min-height: 52px; text-align: left;
+    }
+    .row:active { opacity: 1; background: var(--fill); }
+    .row + .row .row-body { box-shadow: inset 0 0.5px 0 var(--sep); }
+    .app-icon {
+      width: 30px; height: 30px; border-radius: 7px; flex: none;
+      display: grid; place-items: center; color: var(--blue); background: var(--fill);
+    }
+    .app-icon.success { color: var(--green); }
+    .app-icon.warning { color: var(--orange); }
+    .app-icon.danger { color: var(--red); }
+    .row-body {
+      flex: 1; align-self: stretch; display: flex; align-items: center; justify-content: space-between;
+      gap: 8px; min-height: 52px;
+    }
+    .row-name { font-size: 17px; }
+    .row-meta { display: flex; align-items: center; gap: 6px; color: var(--label-3); font-size: 15px; }
+    .row-meta code { font-family: ui-monospace, "SF Mono", Menlo, Consolas, monospace; font-size: 13px; color: var(--label-2); }
+    .chev { width: 8px; height: 13px; }
+
+    /* 전송 확인 알림 (iOS HUD) */
+    .toast {
+      position: fixed; left: 50%; bottom: calc(24px + env(safe-area-inset-bottom)); z-index: 30;
+      transform: translate(-50%, 20px); opacity: 0; pointer-events: none;
+      width: max-content; max-width: min(90vw, 480px);
+      padding: 10px 18px; border-radius: 999px; font-size: 14px; font-weight: 500;
+      color: var(--label); background: var(--bar);
+      -webkit-backdrop-filter: saturate(180%) blur(20px); backdrop-filter: saturate(180%) blur(20px);
+      box-shadow: 0 0 0 0.5px var(--sep), 0 8px 24px rgba(0, 0, 0, 0.3);
+      transition: opacity 0.25s ease, transform 0.25s ease;
+    }
+    .toast.show { opacity: 1; transform: translate(-50%, 0); }
+
+    /* 알림 설정 시트 (iOS 하단 시트) */
+    .sheet-backdrop {
+      position: fixed; inset: 0; z-index: 40; background: rgba(0, 0, 0, 0.4);
+      opacity: 0; pointer-events: none; transition: opacity 0.25s ease;
+    }
+    .sheet {
+      visibility: hidden;
+      position: fixed; left: 0; right: 0; bottom: 0; z-index: 41;
+      background: var(--grouped); border-radius: 14px 14px 0 0;
+      padding: 8px 20px calc(24px + env(safe-area-inset-bottom));
+      transform: translateY(105%); transition: transform 0.32s cubic-bezier(0.2, 0.8, 0.2, 1);
+    }
+    .sheet-open .sheet-backdrop { opacity: 1; pointer-events: auto; }
+    .sheet-open .sheet { visibility: visible; transform: translateY(0); }
+    .grabber { width: 36px; height: 5px; border-radius: 3px; background: var(--label-3); margin: 0 auto 14px; }
+    .sheet h2 { font-size: 20px; font-weight: 700; letter-spacing: -0.02em; margin-bottom: 6px; }
+    .sheet p { font-size: 15px; color: var(--label-2); margin-bottom: 16px; }
+    .steps { list-style: none; counter-reset: step; margin-bottom: 18px; }
+    .steps li { counter-increment: step; display: flex; gap: 10px; align-items: center; padding: 8px 0; font-size: 15px; }
+    .steps li::before {
+      content: counter(step); flex: none; width: 24px; height: 24px; border-radius: 50%;
+      display: grid; place-items: center; background: var(--fill); font-size: 13px; font-weight: 600;
+    }
+    .big-btn {
+      width: 100%; height: 50px; border-radius: 12px; font-size: 17px; font-weight: 600;
+      background: var(--action); color: #fff; margin-top: 8px;
+    }
+    .big-btn.plain { background: var(--fill); color: var(--blue); }
+    .big-btn.destructive { background: none; color: var(--red); }
+    .big-btn.danger { background: #aa343d; }
+
+    /* ---- 모바일 배치: 화면은 위, 입력창은 엄지가 닿는 맨 아래에 고정 ---- */
+    body { padding-bottom: calc(var(--dock-h, 120px) + var(--ime-offset, 0px) + 16px); }
+    .viewer { min-height: clamp(145px, 24vh, 245px); max-height: clamp(180px, 39dvh, 425px); }
+    .toast { bottom: calc(var(--dock-h, 120px) + var(--ime-offset, 0px) + 10px); }
+    .dock {
+      position: fixed; left: 0; right: 0; bottom: var(--ime-offset, 0px); z-index: 25;
+      padding: 8px max(10px, env(safe-area-inset-right)) calc(8px + env(safe-area-inset-bottom)) max(10px, env(safe-area-inset-left));
+      background: var(--bar);
+      -webkit-backdrop-filter: saturate(130%) blur(18px); backdrop-filter: saturate(130%) blur(18px);
+      border-top: 1px solid var(--sep);
+      box-shadow: inset 0 1px 0 var(--edge-light);
+      display: grid; gap: 6px;
+    }
+    body.fs .dock { display: none; }
+    .dock-context { display: grid; gap: 6px; min-width: 0; }
+    .dock-compose { display: flex; align-items: center; gap: 8px; min-width: 0; }
+    .quick-toggle { min-height: 44px; padding: 0 10px; background: var(--fill); border-radius: 11px; font-size: 13px; font-weight: 650; }
+    .quick-toggle::after { content: ''; display: inline-block; width: 6px; height: 6px; margin-left: 6px; vertical-align: middle; border: solid currentColor; border-width: 1.5px 1.5px 0 0; transform: rotate(-45deg); }
+    .quick-toggle[aria-expanded="true"]::after { transform: rotate(135deg); }
+    .quick-toggle[aria-expanded="true"] { background: var(--accent-fill); color: var(--blue); box-shadow: inset 0 0 0 1px var(--accent-stroke); }
+    .dock-top { display: flex; align-items: center; gap: 8px; }
+    .dock-target {
+      flex: 1; min-width: 0; display: flex; align-items: center; gap: 6px;
+      min-height: 44px; padding: 6px 10px; border-radius: 9px; background: var(--fill);
+      font-size: 13px; font-weight: 600; text-align: left;
+    }
+    .dock-target b { color: var(--label-2); font-weight: 500; flex: none; }
+    .dock-target span { overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+    .dock-target.is-missing { color: var(--orange); }
+    .dock .segmented { flex: none; }
+    .dock .segmented button { min-height: 44px; padding: 6px 10px; font-size: 13px; }
+    .dock-keys { display: grid; grid-template-columns: repeat(6, minmax(0, 1fr)); gap: 5px; }
+    .dock-keys[hidden] { display: none; }
+    .dock-key {
+      height: 44px; border-radius: 9px; background: var(--fill);
+      font-size: 14px; font-weight: 600; display: flex; flex-direction: column; align-items: center; justify-content: center; line-height: 1.1;
+    }
+    .dock-key small { font-size: 9.5px; font-weight: 500; color: var(--label-2); }
+    .dock-key.tint { color: var(--green); }
+    .dock-key.danger { color: var(--red); }
+    .dock-key:active { opacity: 1; transform: scale(0.94); background: var(--thumb); }
+    .dock .field { min-width: 0; flex: 1; background: var(--field-bg); box-shadow: inset 0 0 0 1px var(--sep); }
+    .dock .field:focus-within { box-shadow: inset 0 0 0 1.5px var(--blue); }
+    .remote-layout { max-width: 1560px; margin-inline: auto; }
+    #mainMenuTabs, #workspaceAgents, #viewerWrap { scroll-margin-top: calc(66px + env(safe-area-inset-top)); }
+    .tools-panel { min-width: 0; }
+    @media (max-width: 380px) {
+      .nav-left { flex-direction: column; align-items: start; gap: 0; }
+      .cmd-grid { grid-template-columns: repeat(2, minmax(0, 1fr)); }
+      .quick-toggle { padding-inline: 8px; }
+    }
+    @media (min-width: 520px) and (max-height: 500px) and (orientation: landscape) {
+      body:not(.fs) .dock { grid-template-columns: minmax(250px, 4fr) minmax(220px, 5fr); align-items: center; }
+      .viewer { min-height: 130px; }
+    }
+    @media (min-width: 740px) and (min-height: 520px) {
+      body { --gutter-l: max(18px, env(safe-area-inset-left)); --gutter-r: max(18px, env(safe-area-inset-right)); }
+      .remote-layout { display: grid; grid-template-columns: minmax(0, 1.65fr) minmax(285px, 1fr); gap: clamp(12px, 2vw, 28px); align-items: start; padding-block: 14px; }
+      .stack { min-width: 0; margin: 0; }
+      body:not(.fs) .viewer { width: 100%; margin: 0; min-height: clamp(205px, 33dvh, 440px); max-height: max(205px, calc(100dvh - var(--dock-h, 120px) - 260px)); }
+      .tools-panel { border-left: 1px solid var(--sep); padding-left: clamp(12px, 1.4vw, 20px); max-height: calc(100dvh - var(--dock-h, 120px) - 110px - env(safe-area-inset-top)); overflow: auto; overscroll-behavior: contain; scroll-padding-top: 64px; }
+      .menu-tabs { margin-top: 0; position: sticky; top: 0; z-index: 2; }
+      #workspaceAgents, #mainMenuTabs { scroll-margin-top: 4px; }
+      .tools-panel .cmd-grid { grid-template-columns: repeat(auto-fit, minmax(115px, 1fr)); }
+      body:not(.fs) .dock { grid-template-columns: minmax(285px, 0.82fr) minmax(0, 1.5fr); align-items: center; column-gap: 20px; padding-inline: max(var(--gutter-l), calc((100% - 1560px) / 2)) max(var(--gutter-r), calc((100% - 1560px) / 2)); }
+    }
+    /* 작업실 카드는 탭 안으로 옮겨 화면을 위로 올린다 */
+    #pane-agent #workspaceRoot { margin: 8px 0 0; padding: 14px; }
+    @media (prefers-reduced-motion: reduce) {
+      button { transition: none; }
+      .dot.live { animation: none; }
+    }
+  </style>
+</head>
+<body>
+  <header class="nav">
+    <div class="nav-left">
+      <h1>원격 제어</h1>
+      <div class="status"><span class="dot live" id="liveDot"></span><span id="statusText">연결 중…</span></div>
+    </div>
+    <div class="nav-actions">
+      <button class="icon-btn" id="bellBtn" onclick="openNotifySheet()" aria-label="알림 설정">
+        <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.1" stroke-linecap="round" stroke-linejoin="round"><path d="M6 8a6 6 0 0 1 12 0c0 7 3 9 3 9H3s3-2 3-9"/><path d="M10.3 21a1.94 1.94 0 0 0 3.4 0"/></svg>
+      </button>
+      <button class="icon-btn" id="maxBtn" onclick="toggleMaxTerminal()" aria-label="터미널 최대화">
+        <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round"><path d="M15 3h6v6M9 21H3v-6M21 3l-7 7M3 21l7-7"/></svg>
+      </button>
+      <button class="icon-btn" id="liveBtn" onclick="toggleLive()" aria-label="실시간 보기 일시정지">
+        <svg id="liveIcon" viewBox="0 0 24 24" fill="currentColor"><rect x="6" y="5" width="4" height="14" rx="1.2"/><rect x="14" y="5" width="4" height="14" rx="1.2"/></svg>
+      </button>
+    </div>
+  </header>
+
+  <main class="remote-layout">
+  <section class="stack" aria-label="원격 PC 화면">
+    <div class="segmented" id="screenSeg">
+      <button data-v="term1" class="on" onclick="setScreenMode('term1')">⌨️ 터미널 1</button>
+      <button data-v="mon1" onclick="setScreenMode('mon1')">🖥️ 모니터 1</button>
+      <button data-v="mon2" onclick="setScreenMode('mon2')">🖥️ 모니터 2</button>
+      <button data-v="term2" onclick="setScreenMode('term2')">⌨️ 터미널 2</button>
+    </div>
+
+    <!-- 화면을 누르면 그 위치를 PC 마우스로 실제 클릭합니다 (길게 누르면 클릭 종류 전환) -->
+    <div class="viewer" id="viewerWrap" aria-describedby="screenHint">
+      <div class="img-container" id="imgBox" onclick="onScreenClick(event)" oncontextmenu="return false;">
+        <img id="screenImg" alt="" draggable="false" />
+        <div class="tap-ripple" id="tapRipple"></div>
+        <div class="sel-pin" id="selPin">시작점</div>
+        <div class="drag-track" id="dragTrack" hidden></div>
+      </div>
+      <div class="placeholder" id="placeholder"><div class="spinner"></div><span id="placeholderText">화면 불러오는 중</span></div>
+    </div>
+
+    <div class="toolbar">
+      <div class="segmented" id="clickSeg" role="group" aria-label="PC 화면 조작 모드">
+        <button data-v="left" aria-pressed="true" class="on" onclick="setClickType('left')">클릭</button>
+        <button data-v="double" aria-pressed="false" onclick="setClickType('double')">더블</button>
+        <button data-v="right" aria-pressed="false" onclick="setClickType('right')">우클릭</button>
+        <button data-v="drag" aria-pressed="false" onclick="toggleScreenDrag()">드래그</button>
+        <button data-v="select" aria-pressed="false" onclick="setClickType('select')">선택·복사</button>
+      </div>
+      <p class="screen-hint" id="screenHint" role="status">화면을 길게 누르면 조작 메뉴가 열려요.</p>
+      <div class="segmented" id="zoomSeg">
+        <button data-v="100" onclick="setZoom(100)">1×</button>
+        <button data-v="175" class="on" onclick="setZoom(175)">1.75×</button>
+        <button data-v="240" onclick="setZoom(240)">2.4×</button>
+      </div>
+      <button class="icon-btn" onclick="enterFullscreen()" aria-label="전체화면">
+        <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round"><path d="M4 9V4h5M20 9V4h-5M4 15v5h5M20 15v5h-5"/></svg>
+      </button>
+    </div>
+  </section>
+
+  <!-- 전체화면일 때만 보이는 떠 있는 조작 막대 -->
+  <div class="fs-bar" role="toolbar" aria-label="전체화면 조작">
+    <div class="segmented" id="fsScreenSeg">
+      <button data-v="term1" class="on" onclick="setScreenMode('term1')">터미널 1</button>
+      <button data-v="mon1" onclick="setScreenMode('mon1')">모니터 1</button>
+      <button data-v="mon2" onclick="setScreenMode('mon2')">모니터 2</button>
+      <button data-v="term2" onclick="setScreenMode('term2')">터미널 2</button>
+    </div>
+    <div class="fs-row">
+      <button class="fs-btn" id="fsClickBtn" onclick="cycleClickType()">클릭</button>
+      <button class="fs-btn" id="fsDragBtn" aria-pressed="false" onclick="toggleScreenDrag()">드래그</button>
+      <button class="fs-btn" id="fsZoomBtn" onclick="cycleFsZoom()">맞춤</button>
+      <button class="fs-btn" onclick="setFsBarHidden(true)">숨기기</button>
+      <button class="fs-btn close" onclick="exitFullscreen()">닫기</button>
+    </div>
+  </div>
+  <button class="fs-reveal" onclick="setFsBarHidden(false)" aria-label="조작 막대 보이기">
+    <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.4" stroke-linecap="round" stroke-linejoin="round"><path d="M4 7h16M4 12h16M4 17h16"/></svg>
+  </button>
+
+  <!-- 메뉴 탭: 작업실(기본) · 명령어 · 키패드 · PC 관리 -->
+  <div class="tools-panel" id="toolsPanel">
+  <nav class="menu-tabs" id="mainMenuTabs" aria-label="원격 메뉴 탭">
+    <button class="menu-tab on" data-tab="agent" onclick="setMenuTab('agent')">
+      <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round"><path d="M12 2a4 4 0 0 1 4 4v2h2a2 2 0 0 1 2 2v8a4 4 0 0 1-4 4H8a4 4 0 0 1-4-4v-8a2 2 0 0 1 2-2h2V6a4 4 0 0 1 4-4z"/><circle cx="9" cy="13" r="1"/><circle cx="15" cy="13" r="1"/></svg>
+      <span>작업실</span>
+    </button>
+    <button class="menu-tab" data-tab="cmd" onclick="setMenuTab('cmd')">
+      <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round"><path d="M13 2L3 14h9l-1 8 10-12h-9l1-8z"/></svg>
+      <span>명령어</span>
+    </button>
+    <button class="menu-tab" data-tab="key" onclick="setMenuTab('key')">
+      <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round"><rect x="2" y="4" width="20" height="16" rx="2"/><path d="M6 8h.01M10 8h.01M14 8h.01M18 8h.01M8 12h.01M12 12h.01M16 12h.01M7 16h10"/></svg>
+      <span>키패드</span>
+    </button>
+    <button class="menu-tab" data-tab="pc" onclick="setMenuTab('pc')">
+      <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round"><rect x="2" y="3" width="20" height="14" rx="2"/><path d="M8 21h8M12 17v4"/></svg>
+      <span>PC 관리</span>
+    </button>
+  </nav>
+
+  <!-- 탭: 작업실 (기본) -->
+  <section class="tab-pane on" id="pane-agent">
+    <section id="workspaceRoot" aria-label="AI 작업실"></section>
+    <div id="otherTerminals" hidden>
+      <div class="group-title">그 밖의 VS Code 터미널</div>
+      <div class="chips" id="termList"></div>
+    </div>
+    <div id="workspaceAgents"></div>
+  </section>
+
+  <!-- 탭: 명령어 -->
+  <section class="tab-pane" id="pane-cmd">
+    <div class="group-title">복사 · 붙여넣기</div>
+    <div class="card">
+      <div class="clip-bar" aria-label="복사 및 붙여넣기 빠른 도구">
+        <button class="clip-btn" onclick="startPartialSelect()">✂️ 일부선택</button>
+        <button class="clip-btn" onclick="doSelectAll()">🔲 전체선택</button>
+        <button class="clip-btn" onclick="doPcCopy()">📋 PC복사→폰</button>
+        <button class="clip-btn primary" onclick="doPcPaste(false)">📥 PC붙여넣기</button>
+        <button class="clip-btn" onclick="doPcPaste(true)">🔑 비번붙여넣기</button>
+        <button class="clip-btn clear" onclick="clearPromptInput()">입력창 비우기</button>
+      </div>
+    </div>
+
+    <div class="group-title">자주 쓰는 명령어</div>
+    <div class="card">
+      <div class="cmd-grid">
+        <button class="cmd-btn" onclick="sendQuickCmd('/resume', '이어하기 (/resume)')">
+          <code>/resume</code>
+          <span>이전 대화 이어하기</span>
+        </button>
+        <button class="cmd-btn warn" onclick="sendQuickCmd('/permissions', '권한 설정 (/permissions)')">
+          <code>/permissions</code>
+          <span>권한 확인·변경</span>
+        </button>
+        <button class="cmd-btn" onclick="sendQuickCmd('/model', '모델 변경 (/model)')">
+          <code>/model</code>
+          <span>AI 모델 전환</span>
+        </button>
+        <button class="cmd-btn" onclick="sendQuickCmd('/status', '상태 확인 (/status)')">
+          <code>/status</code>
+          <span>현재 세션 상태</span>
+        </button>
+        <button class="cmd-btn" onclick="sendQuickCmd('/usage', '사용량 확인 (/usage)')">
+          <code>/usage</code>
+          <span>토큰·사용량 조회</span>
+        </button>
+        <button class="cmd-btn danger" onclick="sendQuickCmd('/quit', '종료 (/quit)')">
+          <code>/quit</code>
+          <span>세션 나가기</span>
+        </button>
+      </div>
+      <div class="custom-cmds" id="customCmdList"></div>
+      <div class="add-cmd-row">
+        <input id="customCmdInput" placeholder="나만의 자주 쓰는 명령어 추가 (예: /compact)"
+          autocomplete="off" autocapitalize="off" autocorrect="off" spellcheck="false"
+          onkeydown="if(event.key==='Enter'){event.preventDefault();addCustomCmd();}" />
+        <button onclick="addCustomCmd()">+ 추가</button>
+      </div>
+    </div>
+  </section>
+
+  <!-- 탭 2: 키패드 -->
+  <section class="tab-pane" id="pane-key">
+    <div class="group-title">키패드 · 클립보드 · 스크롤</div>
+    <div class="card keys">
+      <div class="keyrow c4">
+        <button class="key" onclick="doSelectAll()">⌃A<small>전체선택</small></button>
+        <button class="key" onclick="doPcCopy()">⌃C<small>복사→폰</small></button>
+        <button class="key" onclick="pcKey('^x');showToast('잘라내기 (Ctrl+X)')">⌃X<small>잘라내기</small></button>
+        <button class="key tint" onclick="doPcPaste(false)">⌃V<small>붙여넣기</small></button>
+      </div>
+      <div class="keyrow c4">
+        <button class="key tint" onclick="sendKey('yes', '예 (y + Enter)')">예<small>y ⏎</small></button>
+        <button class="key" onclick="sendKey('enter')">⏎<small>Enter</small></button>
+        <button class="key" onclick="pcKey('{BACKSPACE}')">⌫<small>지우기</small></button>
+        <button class="key danger" onclick="sendKey('ctrlc', '중단 (Ctrl+C)')">⌃C<small>중단</small></button>
+      </div>
+      <div class="keyrow c5">
+        <button class="key" onclick="sendKey('left')" aria-label="왼쪽">←</button>
+        <button class="key" onclick="sendKey('up')" aria-label="위">↑</button>
+        <button class="key" onclick="sendKey('down')" aria-label="아래">↓</button>
+        <button class="key" onclick="sendKey('right')" aria-label="오른쪽">→</button>
+        <button class="key" onclick="sendKey('esc')">esc<small>취소</small></button>
+      </div>
+      <div class="keyrow c4">
+        <button class="key" onclick="scrollTerm('upPage')">⇞<small>터미널 위</small></button>
+        <button class="key" onclick="scrollTerm('downPage')">⇟<small>터미널 아래</small></button>
+        <button class="key" onclick="mouseWheel('up')">▴<small>휠 위</small></button>
+        <button class="key" onclick="mouseWheel('down')">▾<small>휠 아래</small></button>
+      </div>
+      <div class="keyrow c4" style="grid-template-columns: 1fr;">
+        <button class="key" onclick="winKey('showdesktop', '모든 창 최소화 / 복원 (Win+D)')">⊞<small>모든 창 최소화 · 다시 누르면 복원</small></button>
+      </div>
+    </div>
+  </section>
+
+  <!-- 탭 4: PC 관리 -->
+  <section class="tab-pane" id="pane-pc">
+    <div class="group-title">PC 제어 · 보안 잠금</div>
+    <div class="list" id="pcList">
+      <button class="row" onclick="unlockClick()">
+        <span class="app-icon success">
+          <svg viewBox="0 0 24 24" width="17" height="17" fill="none" stroke="currentColor" stroke-width="2.4" stroke-linecap="round" stroke-linejoin="round"><rect x="3" y="11" width="18" height="11" rx="2"/><path d="M7 11V7a5 5 0 0 1 9.9-1"/></svg>
+        </span>
+        <span class="row-body"><span class="row-name">클릭 잠금 해제</span><span class="row-meta">관리자 권한·TEWeb</span></span>
+      </button>
+      <button class="row" onclick="pressNo()">
+        <span class="app-icon">
+          <svg viewBox="0 0 24 24" width="17" height="17" fill="none" stroke="currentColor" stroke-width="2.4" stroke-linecap="round" stroke-linejoin="round"><path d="M12 3l7 3v5c0 4.5-3 8.2-7 10-4-1.8-7-5.5-7-10V6l7-3z"/><path d="M9.5 9.5l5 5M14.5 9.5l-5 5"/></svg>
+        </span>
+        <span class="row-body"><span class="row-name">보안 경고창 '아니오'</span><span class="row-meta">AhnLab</span></span>
+      </button>
+      <button class="row" onclick="openConfirmSheet('closeAll')">
+        <span class="app-icon">
+          <svg viewBox="0 0 24 24" width="17" height="17" fill="none" stroke="currentColor" stroke-width="2.4" stroke-linecap="round"><path d="M6 6l12 12M18 6 6 18"/></svg>
+        </span>
+        <span class="row-body"><span class="row-name">모든 창 닫기</span><span class="row-meta">VS Code 제외</span></span>
+      </button>
+      <button class="row" onclick="openConfirmSheet('restart')">
+        <span class="app-icon warning">
+          <svg viewBox="0 0 24 24" width="17" height="17" fill="none" stroke="currentColor" stroke-width="2.4" stroke-linecap="round" stroke-linejoin="round"><path d="M20 11a8 8 0 1 1-2.3-5.6M20 4v5h-5"/></svg>
+        </span>
+        <span class="row-body"><span class="row-name">강제 다시 시작</span></span>
+      </button>
+      <button class="row" onclick="openConfirmSheet('powerOff')">
+        <span class="app-icon danger">
+          <svg viewBox="0 0 24 24" width="17" height="17" fill="none" stroke="currentColor" stroke-width="2.4" stroke-linecap="round"><path d="M12 3v8M6.4 6.4a8 8 0 1 0 11.2 0"/></svg>
+        </span>
+        <span class="row-body"><span class="row-name" style="color: var(--red)">강제 종료</span></span>
+      </button>
+    </div>
+  </section>
+
+  </div>
+  </main>
+
+  <!-- 하단 고정 입력 막대: 입력 대상 · 자주 누르는 키 · 입력창 -->
+  <div class="dock" id="dock">
+    <div class="dock-context">
+    <div class="dock-top">
+      <button class="dock-target" id="dockTarget" onclick="openWorkspaceTab()" aria-label="입력 대상 바꾸기"><b>보낼 곳</b><span id="dockTargetText">작업을 선택하세요</span></button>
+      <div class="segmented" id="targetSeg">
+        <button data-v="term" class="on" onclick="setTarget('term')">터미널</button>
+        <button data-v="pc" onclick="setTarget('pc')">PC 창</button>
+      </div>
+    </div>
+    <div class="dock-keys" id="dockKeys" role="group" aria-label="터미널 빠른 키" hidden>
+      <button class="dock-key" onclick="sendKey('enter')">⏎<small>Enter</small></button>
+      <button class="dock-key tint" onclick="sendKey('yes', '예 (y + Enter)')">예<small>y ⏎</small></button>
+      <button class="dock-key" onclick="sendKey('up')" aria-label="위">↑<small>위</small></button>
+      <button class="dock-key" onclick="sendKey('down')" aria-label="아래">↓<small>아래</small></button>
+      <button class="dock-key" onclick="sendKey('esc')">esc<small>취소</small></button>
+      <button class="dock-key danger" onclick="sendKey('ctrlc', '중단 (Ctrl+C)')">⌃C<small>중단</small></button>
+    </div>
+    </div>
+    <div class="dock-compose">
+    <button type="button" class="quick-toggle" id="quickKeysToggle" aria-controls="dockKeys" aria-expanded="false">빠른 키</button>
+    <div class="field">
+      <textarea id="promptInput" rows="1" aria-label="메시지 또는 명령어" placeholder="명령어 또는 메시지" enterkeyhint="send"
+        autocomplete="off" autocapitalize="off" autocorrect="off" spellcheck="false"
+        oninput="syncSend()" onkeydown="onInputKey(event)"></textarea>
+      <button class="send" id="sendBtn" onclick="submitInput()" aria-label="보내기" disabled>
+        <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.6" stroke-linecap="round" stroke-linejoin="round"><path d="M12 19V5M5 12l7-7 7 7"/></svg>
+      </button>
+    </div>
+    </div>
+  </div>
+
+  <div class="toast" id="toast"></div>
+
+  <!-- 화면 길게 누르기(Long Press) 클릭 종류 선택 & 복사·붙여넣기 팝오버 -->
+  <div class="lp-backdrop" id="lpBackdrop" onpointerdown="closeLpMenu()"></div>
+  <div class="lp-menu" id="lpMenu" role="dialog" aria-label="클릭 종류 및 복사·붙여넣기">
+    <div class="lp-row modes">
+      <button class="lp-btn on" data-v="left" onclick="pickLpClick('left')">👆 클릭<small>모드 전환</small></button>
+      <button class="lp-btn" data-v="double" onclick="pickLpClick('double')">⚡ 더블<small>모드 전환</small></button>
+      <button class="lp-btn" data-v="right" onclick="pickLpClick('right')">🖱️ 우클릭<small>모드 전환</small></button>
+      <button class="lp-btn" data-v="drag" onclick="pickLpClick('drag')">드래그<small>끌어 놓기</small></button>
+      <button class="lp-btn" data-v="select" onclick="pickLpClick('select')">선택·복사<small>시작·끝 탭</small></button>
+    </div>
+    <div class="lp-sep"></div>
+    <div class="lp-row">
+      <button class="lp-btn act" onclick="fireLpSpotRightClick()">📍 여기우클릭<small>1회 즉시</small></button>
+      <button class="lp-btn act" onclick="lpCopy()">📋 복사→폰<small>Ctrl+C</small></button>
+      <button class="lp-btn act" onclick="lpPaste(false)">📥 붙여넣기<small>Ctrl+V</small></button>
+      <button class="lp-btn act" onclick="lpPaste(true)">🔑 비번입력<small>타이핑</small></button>
+    </div>
+  </div>
+
+  <div class="sheet-backdrop" onclick="closeNotifySheet()"></div>
+  <div class="sheet" id="notifySheet" role="dialog" aria-modal="true" aria-labelledby="sheetTitle">
+    <div class="grabber"></div>
+    <div id="sheetBody"></div>
+  </div>
+
+  <script>
+    var liveOn = true;
+    var online = true;
+    var hostName = '';
+    var captureMode = 'term1'; // 'term1' | 'mon1' | 'mon2' | 'term2'
+    var clickType = 'left';    // 클릭, 더블클릭, 우클릭, 드래그, 선택·복사
+    var inputTarget = 'term';  // 'term' | 'pc'
+    var busySnap = false;
+    var toastTimer = null;
+
+    function el(id) { return document.getElementById(id); }
+
+    function setSeg(id, value) {
+      var buttons = el(id).querySelectorAll('button');
+      for (var i = 0; i < buttons.length; i++) {
+        var selected = buttons[i].getAttribute('data-v') === String(value);
+        buttons[i].classList.toggle('on', selected);
+        if (buttons[i].hasAttribute('aria-pressed')) buttons[i].setAttribute('aria-pressed', String(selected));
+      }
+    }
+
+    function showToast(msg) {
+      var t = el('toast');
+      t.textContent = msg;
+      t.classList.add('show');
+      clearTimeout(toastTimer);
+      toastTimer = setTimeout(function () { t.classList.remove('show'); }, 1300);
+    }
+
+    function renderStatus() {
+      var dot = el('liveDot');
+      var text = el('statusText');
+      if (!online) {
+        dot.className = 'dot off';
+        text.textContent = '연결 끊김 · 다시 시도 중';
+      } else if (liveOn) {
+        dot.className = 'dot live';
+        text.textContent = '실시간' + (hostName ? ' · ' + hostName : '');
+      } else {
+        dot.className = 'dot';
+        text.textContent = '일시정지됨' + (hostName ? ' · ' + hostName : '');
+      }
+    }
+
+    async function postAction(payload, toastMsg) {
+      if (['sendPrompt', 'key', 'scroll'].indexOf(payload.action) !== -1 && window.AgentWorkspaceUI) {
+        if (!AgentWorkspaceUI.hasTarget) { showToast('입력할 열린 작업을 먼저 선택하세요.'); return null; }
+        payload.terminalId = AgentWorkspaceUI.selectedTerminalId;
+      }
+      var data = null;
+      try {
+        var res = await fetch('/api/action', {
+          method: 'POST',
+          headers: { 'Content-Type': 'application/json' },
+          body: JSON.stringify(payload)
+        });
+        data = await res.json().catch(function () { return null; });
+        if (!res.ok || !data || !data.ok) { showToast(data && data.error || '보내지 못했어요'); return null; }
+        if (toastMsg) showToast(toastMsg);
+      } catch (e) {
+        showToast('보내지 못했어요');
+      }
+      setTimeout(function () { loadState(); refreshScreen(); }, 150);
+      return data;
+    }
+
+    function setScreenMode(m) {
+      hideSelPin();
+      captureMode = m;
+      setSeg('screenSeg', m);
+      setSeg('fsScreenSeg', m);
+      // 모니터 전체(화면 1·2)를 볼 때는 카톡·일반 창 입력이 바로 되도록 '클릭한 PC 창으로' 자동 전환
+      setTarget(m === 'mon1' || m === 'mon2' ? 'pc' : 'term');
+      // 모니터 전체는 한눈에 보이게 1배, 터미널은 글자가 잘 읽히게 1.75배
+      setZoom(m === 'mon1' || m === 'mon2' ? 100 : 175);
+      el('placeholder').classList.remove('hidden');
+      refreshScreen();
+    }
+
+    var tabletLayout = window.matchMedia('(min-width: 740px) and (min-height: 520px)');
+
+    function setMenuTab(tabName) {
+      var tabs = el('mainMenuTabs').querySelectorAll('.menu-tab');
+      for (var i = 0; i < tabs.length; i++) {
+        var active = tabs[i].getAttribute('data-tab') === tabName;
+        tabs[i].classList.toggle('on', active);
+        tabs[i].setAttribute('aria-pressed', String(active));
+      }
+      var panes = ['cmd', 'key', 'agent', 'pc'];
+      for (var j = 0; j < panes.length; j++) {
+        var p = el('pane-' + panes[j]);
+        if (p) p.classList.toggle('on', panes[j] === tabName);
+      }
+      if (tabletLayout.matches) el('toolsPanel').scrollTop = 0;
+    }
+
+    // '보낼 곳'을 누르면 작업실 탭을 열어 다른 작업을 고를 수 있게 한다
+    function openWorkspaceTab() {
+      setMenuTab('agent');
+      if (!tabletLayout.matches) scrollToRemoteTools(el('mainMenuTabs'));
+    }
+
+    function scrollToRemoteTools(node) {
+      var behavior = window.matchMedia('(prefers-reduced-motion: reduce)').matches ? 'auto' : 'smooth';
+      if (tabletLayout.matches) {
+        var panel = el('toolsPanel');
+        var top = panel.scrollTop + node.getBoundingClientRect().top - panel.getBoundingClientRect().top;
+        panel.scrollTo({ top: top - el('mainMenuTabs').offsetHeight - 8, behavior: behavior });
+      } else {
+        node.scrollIntoView({ behavior: behavior, block: 'start' });
+      }
+    }
+
+    // 휴대폰·패드 배치별로 마지막 빠른 키 펼침 상태를 기억한다.
+    (function setupQuickKeys() {
+      var button = el('quickKeysToggle');
+      var keys = el('dockKeys');
+      function storageKey() { return 'remote.quickKeys.' + (tabletLayout.matches ? 'wide' : 'compact'); }
+      function show(open) {
+        keys.hidden = !open;
+        button.setAttribute('aria-expanded', String(open));
+      }
+      function restore() {
+        var saved = null;
+        try { saved = localStorage.getItem(storageKey()); } catch (e) {}
+        show(saved === null ? tabletLayout.matches : saved === 'true');
+      }
+      button.onclick = function () {
+        show(keys.hidden);
+        try { localStorage.setItem(storageKey(), String(!keys.hidden)); } catch (e) {}
+      };
+      if (tabletLayout.addEventListener) tabletLayout.addEventListener('change', restore);
+      else tabletLayout.addListener(restore);
+      restore();
+    })();
+
+    // 하단 입력 막대 높이(입력창 줄 수에 따라 변함)만큼 본문·알림 위치를 띄운다
+    (function trackDockHeight() {
+      var dock = el('dock');
+      function apply() { document.documentElement.style.setProperty('--dock-h', dock.offsetHeight + 'px'); }
+      apply();
+      if (window.ResizeObserver) new ResizeObserver(apply).observe(dock);
+      else window.addEventListener('resize', apply);
+      var viewport = window.visualViewport;
+      if (!viewport) return;
+      function placeAboveKeyboard() {
+        var editing = document.activeElement === el('promptInput') && Math.abs(viewport.scale - 1) < 0.02;
+        var offset = editing ? Math.max(0, document.documentElement.clientHeight - viewport.height - viewport.offsetTop) : 0;
+        document.documentElement.style.setProperty('--ime-offset', Math.round(offset) + 'px');
+      }
+      viewport.addEventListener('resize', placeAboveKeyboard);
+      viewport.addEventListener('scroll', placeAboveKeyboard);
+      dock.addEventListener('focusin', placeAboveKeyboard);
+      dock.addEventListener('focusout', function () { requestAnimationFrame(placeAboveKeyboard); });
+    })();
+
+    function sendQuickCmd(cmdText, label) {
+      postAction({ action: 'sendPrompt', text: cmdText }, label || (cmdText + ' 전송'));
+    }
+
+    var CUSTOM_CMDS_KEY = 'vscode_remote_custom_cmds_v1';
+    function getCustomCmds() {
+      try {
+        var raw = localStorage.getItem(CUSTOM_CMDS_KEY);
+        var arr = raw ? JSON.parse(raw) : null;
+        if (Array.isArray(arr)) return arr;
+      } catch (e) {}
+      return ['/compact', '/clear'];
+    }
+    function saveCustomCmds(arr) {
+      try { localStorage.setItem(CUSTOM_CMDS_KEY, JSON.stringify(arr)); } catch (e) {}
+    }
+    function renderCustomCmds() {
+      var wrap = el('customCmdList');
+      if (!wrap) return;
+      wrap.innerHTML = '';
+      var arr = getCustomCmds();
+      arr.forEach(function (cmd, idx) {
+        var chip = document.createElement('button');
+        chip.className = 'custom-chip';
+        var txt = document.createElement('span');
+        txt.textContent = cmd;
+        var del = document.createElement('span');
+        del.className = 'del';
+        del.textContent = '×';
+        del.onclick = function (ev) {
+          ev.stopPropagation();
+          var next = getCustomCmds().filter(function (_, i) { return i !== idx; });
+          saveCustomCmds(next);
+          renderCustomCmds();
+        };
+        chip.onclick = function () { sendQuickCmd(cmd, cmd + ' 전송'); };
+        chip.appendChild(txt);
+        chip.appendChild(del);
+        wrap.appendChild(chip);
+      });
+    }
+    function addCustomCmd() {
+      var inp = el('customCmdInput');
+      if (!inp) return;
+      var val = inp.value.trim();
+      if (!val) return;
+      var arr = getCustomCmds();
+      if (arr.indexOf(val) === -1) {
+        arr.push(val);
+        saveCustomCmds(arr);
+      }
+      inp.value = '';
+      renderCustomCmds();
+      showToast('자주 쓰는 명령어에 추가됨');
+    }
+
+    var CLICK_LABELS = { left: '클릭', double: '더블', right: '우클릭', select: '선택·복사', drag: '드래그' };
+    var selStart = null;
+
+    function updateScreenHint() {
+      el('screenHint').textContent = clickType === 'drag' ? '화면 위에서 끌고 손을 떼면 PC에 반영돼요.'
+        : selStart ? '복사할 구간의 끝점을 눌러 주세요.'
+        : clickType === 'select' ? '복사할 구간의 시작점을 눌러 주세요.'
+        : '화면을 길게 누르면 조작 메뉴가 열려요.';
+    }
+
+    function hideSelPin() {
+      selStart = null;
+      el('selPin').style.display = 'none';
+      updateScreenHint();
+    }
+
+    function setClickType(t) {
+      resetScreenGesture();
+      clickType = t;
+      hideSelPin();
+      setSeg('clickSeg', t);
+      setSeg('lpMenu', t);
+      var dragging = t === 'drag';
+      el('imgBox').classList.toggle('is-drag-mode', dragging);
+      el('fsClickBtn').textContent = dragging ? '클릭 전환' : CLICK_LABELS[t];
+      el('fsDragBtn').classList.toggle('drag-on', dragging);
+      el('fsDragBtn').setAttribute('aria-pressed', String(dragging));
+    }
+
+    function toggleScreenDrag() { setClickType(clickType === 'drag' ? 'left' : 'drag'); }
+
+    function cycleClickType() {
+      setClickType(clickType === 'left' ? 'double' : clickType === 'double' ? 'right' : clickType === 'right' ? 'select' : 'left');
+    }
+
+    function startPartialSelect() {
+      setClickType('select');
+      if (!tabletLayout.matches) scrollToRemoteTools(el('viewerWrap'));
+      showToast('화면에 ①시작점과 ②끝점을 차례로 터치하세요');
+    }
+
+    var lpSpot = null;
+    function openLpMenu(clientX, clientY) {
+      lpSpot = screenPoint(clientX, clientY);
+      setSeg('lpMenu', clickType);
+      var m = el('lpMenu');
+      el('lpBackdrop').classList.add('open');
+      m.classList.add('open');
+      var gap = 8;
+      var above = clientY - m.offsetHeight - gap;
+      m.style.left = clamp(clientX - m.offsetWidth / 2, gap, window.innerWidth - m.offsetWidth - gap) + 'px';
+      m.style.top = clamp(above >= gap ? above : clientY + gap, gap, window.innerHeight - m.offsetHeight - gap) + 'px';
+    }
+
+    function closeLpMenu() {
+      el('lpBackdrop').classList.remove('open');
+      el('lpMenu').classList.remove('open');
+    }
+
+    document.addEventListener('keydown', function (e) {
+      if (e.key === 'Escape') closeLpMenu();
+    });
+
+    function pickLpClick(t) {
+      setClickType(t);
+      closeLpMenu();
+      showToast(CLICK_LABELS[t] + ' 모드로 전환됨');
+    }
+
+    function fireLpSpotRightClick() {
+      var s = lpSpot;
+      closeLpMenu();
+      if (!s) return;
+      postAction({ action: 'mouseClick', mode: captureMode, relX: s.relX, relY: s.relY, clickType: 'right' }, '우클릭 전송');
+    }
+
+    function clearPromptInput() {
+      var inp = el('promptInput');
+      if (!inp) return;
+      inp.value = '';
+      syncSend();
+      inp.focus();
+    }
+
+    function doSelectAll() {
+      postAction({ action: 'pcKey', key: '^a' }, '전체선택 (Ctrl+A)');
+    }
+
+    async function doPcCopy() {
+      var data = await postAction({ action: 'pcCopy' });
+      var txt = data && data.result && typeof data.result.text === 'string' ? data.result.text : null;
+      if (txt !== null) {
+        if (txt.length > 0) {
+          var inp = el('promptInput');
+          if (inp) { inp.value = txt; syncSend(); }
+          if (navigator.clipboard && navigator.clipboard.writeText) {
+            try { await navigator.clipboard.writeText(txt); } catch (e) {}
+          }
+          showToast('PC에서 복사해 입력창에 가져왔어요');
+        } else {
+          showToast('PC 복사 (Ctrl+C) 완료');
+        }
+      } else {
+        await postAction({ action: 'pcKey', key: '^c' }, 'PC 복사 (Ctrl+C)');
+      }
+    }
+
+    async function doPcPaste(typeMode) {
+      var inp = el('promptInput');
+      var txt = inp && inp.value ? inp.value : '';
+      var label = typeMode ? '비번 타이핑 붙여넣기 완료' : 'PC에 붙여넣기 (Ctrl+V)';
+      await postAction({ action: 'pcPaste', text: txt, typeMode: !!typeMode }, label);
+    }
+
+    function lpSelectAll() { closeLpMenu(); doSelectAll(); }
+    function lpCopy() { closeLpMenu(); doPcCopy(); }
+    function lpPaste(typeMode) { closeLpMenu(); doPcPaste(typeMode); }
+
+    // 일반 화면과 전체화면의 확대 배율은 따로 기억한다 (전체화면은 '맞춤'부터 시작)
+    var fsOn = false;
+    var normalZoom = 175;
+    var fsZoom = 'fit'; // 'fit' | 175 | 240
+
+    function setZoom(pct) {
+      normalZoom = pct;
+      setSeg('zoomSeg', pct);
+      applyZoom();
+    }
+
+    function applyZoom() {
+      resetScreenGesture();
+      var fit = fsOn && fsZoom === 'fit';
+      el('viewerWrap').classList.toggle('fit', fit);
+      el('imgBox').style.width = fit ? '' : (fsOn ? fsZoom : normalZoom) + '%';
+      el('fsZoomBtn').textContent = fsZoom === 'fit' ? '맞춤' : (fsZoom / 100) + '×';
+    }
+
+    function cycleFsZoom() {
+      fsZoom = fsZoom === 'fit' ? 175 : fsZoom === 175 ? 240 : 'fit';
+      applyZoom();
+    }
+
+    function setFsBarHidden(hidden) {
+      document.body.classList.toggle('fs-bar-hidden', hidden);
+    }
+
+    function enterFullscreen() {
+      fsOn = true;
+      fsZoom = 'fit';
+      setFsBarHidden(false);
+      document.body.classList.add('fs');
+      applyZoom();
+      // 아이패드·안드로이드처럼 지원하는 곳에서는 브라우저 주소창까지 숨긴다
+      var root = document.documentElement;
+      var req = root.requestFullscreen || root.webkitRequestFullscreen;
+      if (req) {
+        try { var p = req.call(root); if (p && p.catch) p.catch(function () {}); } catch (e) {}
+      }
+      refreshScreen();
+    }
+
+    function exitFullscreen() {
+      if (!fsOn) return;
+      fsOn = false;
+      document.body.classList.remove('fs', 'fs-bar-hidden');
+      el('viewerWrap').scrollTop = 0;
+      applyZoom();
+      var exit = document.exitFullscreen || document.webkitExitFullscreen;
+      if ((document.fullscreenElement || document.webkitFullscreenElement) && exit) {
+        try { var p = exit.call(document); if (p && p.catch) p.catch(function () {}); } catch (e) {}
+      }
+    }
+
+    // 뒤로 가기 제스처나 Esc로 브라우저 전체화면이 풀리면 화면 덮개도 같이 닫는다
+    function onNativeFsChange() {
+      if (!document.fullscreenElement && !document.webkitFullscreenElement) exitFullscreen();
+    }
+    document.addEventListener('fullscreenchange', onNativeFsChange);
+    document.addEventListener('webkitfullscreenchange', onNativeFsChange);
+
+    function setTarget(t) {
+      inputTarget = t;
+      setSeg('targetSeg', t);
+      el('promptInput').placeholder = t === 'term' ? '명령어 또는 메시지' : '카톡·브라우저·문서에 입력할 내용';
+      // PC 창으로 보낼 때는 '보낼 곳'이 작업이 아니라 마지막으로 누른 PC 창이다
+      el('dockTarget').classList.toggle('pc-mode', t === 'pc');
+      if (t === 'pc') el('dockTargetText').textContent = '마지막으로 누른 PC 창';
+      else if (window.AgentWorkspaceUI) AgentWorkspaceUI.refreshTarget();
+    }
+
+    // 사파리에서 화면 갱신 중에도 탭이 들어가도록 포인터를 뗄 때 동작을 판정한다.
+    var screenGesture = null;
+    var lpTimer = null;
+
+    function clamp(value, min, max) { return Math.max(min, Math.min(max, value)); }
+
+    function screenPoint(x, y, limitToViewer) {
+      if (!el('placeholder').classList.contains('hidden')) return null;
+      var rect = el('screenImg').getBoundingClientRect();
+      if (!rect.width || !rect.height) return null;
+      if (limitToViewer) {
+        var viewer = el('viewerWrap').getBoundingClientRect();
+        x = clamp(x, Math.max(0, viewer.left, rect.left), Math.min(window.innerWidth, viewer.right, rect.right));
+        y = clamp(y, Math.max(0, viewer.top, rect.top), Math.min(window.innerHeight, viewer.bottom, rect.bottom));
+      } else if (x < rect.left || x > rect.right || y < rect.top || y > rect.bottom) {
+        return null;
+      }
+      return { relX: clamp((x - rect.left) / rect.width, 0, 1), relY: clamp((y - rect.top) / rect.height, 0, 1) };
+    }
+
+    function clearLpTimer() {
+      if (lpTimer) { clearTimeout(lpTimer); lpTimer = null; }
+    }
+
+    function resetScreenGesture() {
+      clearLpTimer();
+      if (!screenGesture) return;
+      var id = screenGesture.id;
+      screenGesture = null;
+      var box = el('imgBox');
+      if (box.hasPointerCapture(id)) box.releasePointerCapture(id);
+      box.classList.remove('is-dragging');
+      el('dragTrack').hidden = true;
+    }
+
+    function showScreenDrag(from, to) {
+      var box = el('imgBox');
+      var rect = el('screenImg').getBoundingClientRect();
+      var dx = (to.relX - from.relX) * rect.width;
+      var dy = (to.relY - from.relY) * rect.height;
+      var track = el('dragTrack');
+      track.style.left = (from.relX * 100) + '%';
+      track.style.top = (from.relY * 100) + '%';
+      track.style.width = Math.hypot(dx, dy) + 'px';
+      track.style.transform = 'rotate(' + Math.atan2(dy, dx) + 'rad)';
+      track.hidden = false;
+      box.classList.add('is-dragging');
+    }
+
+    async function dragOnPc(mode, from, to) {
+      var data = await postAction({
+        action: 'mouseDrag', mode: mode, copy: false,
+        relX1: from.relX, relY1: from.relY, relX2: to.relX, relY2: to.relY
+      });
+      if (!data) return;
+      if (data.result && data.result.dragged) showToast('PC에 드래그를 보냈어요');
+      else if (data.result && data.result.blockedBy) showToast('PC 창(' + data.result.blockedBy + ')에서 드래그가 차단됐어요');
+      else showToast('PC에서 드래그하지 못했어요');
+    }
+
+    (function bindScreenTap() {
+      var box = el('imgBox');
+      box.addEventListener('pointerdown', function (e) {
+        resetScreenGesture();
+        if (!e.isPrimary || e.button !== 0) return;
+        var start = screenPoint(e.clientX, e.clientY);
+        if (!start) return;
+        var gesture = { id: e.pointerId, x: e.clientX, y: e.clientY, start: start, mode: captureMode };
+        screenGesture = gesture;
+        if (clickType === 'drag') {
+          box.setPointerCapture(e.pointerId);
+          return;
+        }
+        lpTimer = setTimeout(function () {
+          if (screenGesture !== gesture) return;
+          gesture.longPressed = true;
+          lpTimer = null;
+          openLpMenu(gesture.x, gesture.y);
+        }, 420);
+      });
+      box.addEventListener('pointermove', function (e) {
+        var s = screenGesture;
+        if (!s || e.pointerId !== s.id || s.longPressed) return;
+        if (clickType === 'drag') {
+          s.moved = s.moved || Math.hypot(e.clientX - s.x, e.clientY - s.y) >= 8;
+          var point = s.moved && screenPoint(e.clientX, e.clientY, true);
+          if (point) showScreenDrag(s.start, point);
+        } else if (Math.abs(e.clientX - s.x) > 12 || Math.abs(e.clientY - s.y) > 12) {
+          resetScreenGesture();
+        }
+      });
+      function cancelPointer(e) {
+        if (screenGesture && e.pointerId === screenGesture.id) resetScreenGesture();
+      }
+      box.addEventListener('pointercancel', cancelPointer);
+      box.addEventListener('lostpointercapture', cancelPointer);
+      box.addEventListener('pointerleave', function (e) {
+        if (clickType !== 'drag') cancelPointer(e);
+      });
+      box.addEventListener('pointerup', function (e) {
+        var s = screenGesture;
+        if (!s || e.pointerId !== s.id) return;
+        resetScreenGesture();
+        if (s.longPressed) return;
+        if (clickType === 'drag') {
+          if (Math.hypot(e.clientX - s.x, e.clientY - s.y) < 8) return;
+          var end = screenPoint(e.clientX, e.clientY, true);
+          if (end && (end.relX !== s.start.relX || end.relY !== s.start.relY)) dragOnPc(s.mode, s.start, end);
+        } else if (Math.abs(e.clientX - s.x) <= 12 && Math.abs(e.clientY - s.y) <= 12) {
+          handleScreenTap(e);
+        }
+      });
+    })();
+
+    function onScreenClick(e) {
+      if (!window.PointerEvent && clickType !== 'drag') handleScreenTap(e);
+    }
+
+    // 화면 이미지 터치 시 해당 좌표로 PC 마우스 이동 및 실제 클릭 수행
+    function handleScreenTap(e) {
+      var point = screenPoint(e.clientX, e.clientY);
+      if (!point) return;
+      var relX = point.relX;
+      var relY = point.relY;
+
+      var ripple = el('tapRipple');
+      ripple.style.left = (relX * 100) + '%';
+      ripple.style.top = (relY * 100) + '%';
+      ripple.style.display = 'none';
+      void ripple.offsetWidth;
+      ripple.style.display = 'block';
+
+      if (clickType === 'select') {
+        if (!selStart) {
+          selStart = { relX: relX, relY: relY };
+          var pin = el('selPin');
+          if (pin) {
+            pin.style.left = (relX * 100) + '%';
+            pin.style.top = (relY * 100) + '%';
+            pin.style.display = 'block';
+          }
+          updateScreenHint();
+          postAction({ action: 'mouseClick', mode: captureMode, relX: relX, relY: relY, clickType: 'left' },
+            '1️⃣ 시작점 지정됨 · 복사할 끝점을 터치하세요');
+          return;
+        }
+        var p1 = selStart;
+        hideSelPin();
+        postAction({ action: 'mouseDrag', mode: captureMode, relX1: p1.relX, relY1: p1.relY, relX2: relX, relY2: relY })
+          .then(async function (data) {
+            if (!data) return;
+            if (data.result && data.result.dragged === false) {
+              showToast('PC에서 선택한 구간을 복사하지 못했어요');
+              return;
+            }
+            var txt = data.result && typeof data.result.text === 'string' ? data.result.text : null;
+            if (txt !== null) {
+              if (txt.length > 0) {
+                var inp = el('promptInput');
+                if (inp) { inp.value = txt; syncSend(); }
+                if (navigator.clipboard && navigator.clipboard.writeText) {
+                  try { await navigator.clipboard.writeText(txt); } catch (err) {}
+                }
+                showToast('✂️ 선택한 구간을 복사해 입력창에 가져왔어요');
+              } else {
+                showToast('✂️ 구간 선택·복사 완료');
+              }
+            } else {
+              await postAction({ action: 'mouseClick', mode: captureMode, relX: relX, relY: relY, clickType: 'shift' },
+                '✂️ 구간 선택·복사 (Ctrl+C) 완료');
+            }
+            if (clickType === 'select' && !selStart) setClickType('left');
+          });
+        return;
+      }
+
+      postAction({ action: 'mouseClick', mode: captureMode, relX: relX, relY: relY, clickType: clickType })
+        .then(function (data) {
+          if (data && data.result && data.result.clicked === false) {
+            showToast(data.result.blockedBy
+              ? '관리자 권한 창(' + data.result.blockedBy + ')이 클릭을 막고 있어요'
+              : 'PC에서 클릭하지 못했어요');
+          }
+        });
+    }
+
+    function launch(name, cmd) { postAction({ action: 'launchAgent', name: name, cmd: cmd }, name.replace(/^[^ ]+ /, '') + ' 실행'); }
+    function toggleMaxTerminal() { postAction({ action: 'toggleMaxTerminal' }); }
+
+    function syncSend() {
+      var input = el('promptInput');
+      el('sendBtn').disabled = !input.value.trim();
+      input.style.height = 'auto';
+      input.style.height = Math.min(144, input.scrollHeight) + 'px';
+    }
+
+    // 한글 입력 중(조합 중) 엔터는 글자 확정용이라 보내지 않는다
+    function onInputKey(e) {
+      if (e.key === 'Enter' && !e.shiftKey && !e.isComposing && e.keyCode !== 229) {
+        e.preventDefault();
+        submitInput();
+      }
+    }
+
+    function submitInput() {
+      if (inputTarget === 'pc') typeToPcWindow();
+      else sendPrompt();
+    }
+
+    async function sendPrompt() {
+      var input = el('promptInput');
+      if (!input.value.trim()) return;
+      var original = input.value;
+      var result = await postAction({ action: 'sendPrompt', text: original }, '선택한 터미널로 보냄');
+      if (result && result.ok && input.value === original) input.value = '';
+      syncSend();
+    }
+
+    async function typeToPcWindow() {
+      var input = el('promptInput');
+      if (!input.value.trim()) return;
+      var original = input.value;
+      var result = await postAction({ action: 'typePcWindow', text: original }, 'PC 창에 입력함');
+      if (result && result.ok && input.value === original) input.value = '';
+      syncSend();
+    }
+
+    function sendKey(key, toastMsg) { postAction({ action: 'key', key: key }, toastMsg); }
+    function pcKey(key) { postAction({ action: 'pcKey', key: key }); }
+    function mouseWheel(dir) { postAction({ action: 'mouseWheel', dir: dir }); }
+    function winKey(name, toastMsg) { postAction({ action: 'winKey', name: name }, toastMsg); }
+    function scrollTerm(direction) { postAction({ action: 'scroll', direction: direction }); }
+
+    function toggleLive() {
+      liveOn = !liveOn;
+      el('liveIcon').innerHTML = liveOn
+        ? '<rect x="6" y="5" width="4" height="14" rx="1.2"/><rect x="14" y="5" width="4" height="14" rx="1.2"/>'
+        : '<path d="M8 5.5v13a1 1 0 0 0 1.5.86l10.2-6.5a1 1 0 0 0 0-1.72L9.5 4.64A1 1 0 0 0 8 5.5z"/>';
+      el('liveBtn').setAttribute('aria-label', liveOn ? '실시간 보기 일시정지' : '실시간 보기 재개');
+      renderStatus();
+      if (liveOn) refreshScreen();
+    }
+
+    async function loadState() {
+      try {
+        var res = await fetch('/api/state');
+        var data = await res.json();
+        if (!res.ok) throw new Error('state');
+        if (window.AgentWorkspaceUI) AgentWorkspaceUI.acceptState(data);
+        online = true;
+        hostName = data.host || '';
+        el('maxBtn').classList.toggle('on', !!data.isTerminalMaximized);
+        var list = el('termList');
+        list.innerHTML = '';
+        var sessions = window.AgentWorkspaceUI ? (data.sessions || []) : [];
+        var taskTerminals = new Set(sessions.filter(function (s) { return s.open; }).map(function (s) { return s.id; }));
+        var others = (data.terminals || []).filter(function (t) { return !taskTerminals.has(t.id); });
+        el('otherTerminals').hidden = others.length === 0;
+        others.forEach(function (t) {
+          var btn = document.createElement('button');
+          btn.className = 'chip' + ((window.AgentWorkspaceUI ? AgentWorkspaceUI.isSelected(t.id) : t.active) ? ' on' : '');
+          btn.textContent = t.name;
+          btn.onclick = function () { if (window.AgentWorkspaceUI) AgentWorkspaceUI.selectTerminal(t.id); else postAction({ action: 'selectTerminal', index: t.index }); };
+          list.appendChild(btn);
+        });
+      } catch (e) {
+        online = false;
+      }
+      renderStatus();
+    }
+
+    // 캡처 도중 클릭하면 지금 받는 화면은 클릭 전 모습이다.
+    // 그때 들어온 새로고침은 버리지 않고, 끝나자마자 한 번 더 찍어 클릭 결과를 바로 보여준다.
+    var snapAgain = false;
+    async function refreshScreen() {
+      if (busySnap) { snapAgain = true; return; }
+      busySnap = true;
+      snapAgain = false;
+      var mode = captureMode;
+      try {
+        var res = await fetch('/api/screenshot?mode=' + mode + '&t=' + Date.now());
+        var data = await res.json();
+        online = true;
+        if (mode === captureMode) {
+          if (data.image) {
+            el('screenImg').src = data.image;
+            el('placeholder').classList.add('hidden');
+          } else {
+            el('placeholderText').textContent = '화면을 가져오지 못했어요';
+          }
+        }
+      } catch (e) {
+        online = false;
+      }
+      busySnap = false;
+      renderStatus();
+      if (snapAgain) refreshScreen();
+    }
+
+    // ---- 작업 알림 (웹 푸시) ----
+    // 아이폰은 '홈 화면에 추가'한 웹 앱에서만 푸시를 받을 수 있다 (iOS 16.4+)
+    var swReg = null;
+    var pushKey = null;
+
+    var SHEETS = {
+      loading: '<h2 id="sheetTitle">작업 알림</h2><p>확인 중…</p>',
+      install: '<h2 id="sheetTitle">홈 화면에 추가하면 알림을 받아요</h2>' +
+        '<p>아이폰은 홈 화면에 추가한 웹 앱에만 알림을 보낼 수 있어요.</p>' +
+        '<ol class="steps"><li>사파리 아래쪽 공유 버튼을 누르세요</li><li>‘홈 화면에 추가’를 누르세요</li><li>홈 화면의 ‘원격 제어’로 열고 🔔을 다시 누르세요</li></ol>' +
+        '<button class="big-btn plain" onclick="closeNotifySheet()">확인</button>',
+      unsupported: '<h2 id="sheetTitle">알림을 지원하지 않아요</h2><p>iOS 16.4 이상에서 알림을 받을 수 있어요. 설정 › 일반 › 소프트웨어 업데이트를 확인해 주세요.</p>' +
+        '<button class="big-btn plain" onclick="closeNotifySheet()">확인</button>',
+      server: '<h2 id="sheetTitle">PC 쪽 알림이 준비되지 않았어요</h2><p>PC의 VS Code를 다시 불러온 뒤 시도해 주세요.</p>' +
+        '<button class="big-btn plain" onclick="closeNotifySheet()">확인</button>',
+      denied: '<h2 id="sheetTitle">알림이 꺼져 있어요</h2><p>설정 › 알림 › 원격 제어에서 ‘알림 허용’을 켜 주세요.</p>' +
+        '<button class="big-btn plain" onclick="closeNotifySheet()">확인</button>',
+      off: '<h2 id="sheetTitle">작업 알림 받기</h2><p>클로드·코덱스가 작업을 끝내거나, 클로드가 승인을 기다릴 때 이 아이폰으로 알려 드려요.</p>' +
+        '<button class="big-btn" onclick="enablePush()">알림 켜기</button>' +
+        '<button class="big-btn plain" onclick="closeNotifySheet()">나중에</button>',
+      on: '<h2 id="sheetTitle">알림 켜짐</h2><p>클로드·코덱스 작업이 끝나거나 승인이 필요하면 이 아이폰으로 알려 드려요.</p>' +
+        '<button class="big-btn" onclick="testPush()">테스트 알림 보내기</button>' +
+        '<button class="big-btn destructive" onclick="disablePush()">알림 끄기</button>'
+    };
+
+    function pushSupported() { return 'serviceWorker' in navigator && 'PushManager' in window && 'Notification' in window; }
+    function isStandalone() { return window.navigator.standalone === true || window.matchMedia('(display-mode: standalone)').matches; }
+
+    function b64ToBytes(b64) {
+      var pad = '='.repeat((4 - b64.length % 4) % 4);
+      var raw = atob((b64 + pad).replace(/-/g, '+').replace(/_/g, '/'));
+      var out = new Uint8Array(raw.length);
+      for (var i = 0; i < raw.length; i++) out[i] = raw.charCodeAt(i);
+      return out;
+    }
+
+    async function getPushState() {
+      if (!pushSupported()) return isStandalone() ? 'unsupported' : 'install';
+      try {
+        var k = await (await fetch('/api/push/key')).json();
+        if (!k.enabled || !k.publicKey) return 'server';
+        pushKey = k.publicKey;
+      } catch (e) { return 'server'; }
+      if (Notification.permission === 'denied') return 'denied';
+      if (!swReg) return 'off';
+      var sub = await swReg.pushManager.getSubscription();
+      return sub && Notification.permission === 'granted' ? 'on' : 'off';
+    }
+
+    function setBell(on) { el('bellBtn').classList.toggle('on', on); }
+    function renderSheet(state) { el('sheetBody').innerHTML = SHEETS[state] || SHEETS.server; }
+
+    async function openNotifySheet() {
+      renderSheet('loading');
+      document.body.classList.add('sheet-open');
+      var s = await getPushState();
+      setBell(s === 'on');
+      renderSheet(s);
+    }
+    function closeNotifySheet() { document.body.classList.remove('sheet-open'); }
+
+    // ---- PC 창 닫기 · 전원 (되돌릴 수 없어 확인 시트를 한 번 거친다) ----
+    var CONFIRMS = {
+      closeAll: {
+        title: '모든 창을 닫을까요?',
+        body: '작업 표시줄에 떠 있는 창을 모두 닫아요. X 버튼을 누른 것과 같아서, 저장하지 않은 문서는 저장할지 묻는 창이 남아요. 원격이 끊기지 않도록 VS Code는 닫지 않아요.',
+        ok: '모든 창 닫기', cls: ''
+      },
+      restart: {
+        title: 'PC를 강제로 다시 시작할까요?',
+        body: '저장하지 않은 내용은 묻지 않고 사라져요. 다시 켜지면 1~2분 뒤 원격에 다시 접속할 수 있어요.',
+        ok: '강제 다시 시작', cls: ' danger'
+      },
+      powerOff: {
+        title: 'PC를 강제로 끌까요?',
+        body: '저장하지 않은 내용은 묻지 않고 사라져요. 꺼진 뒤에는 원격으로 다시 켤 수 없어요. 스마트 플러그로 전원을 껐다 켜야 해요.',
+        ok: '강제 종료', cls: ' danger'
+      }
+    };
+
+    function openConfirmSheet(kind) {
+      var c = CONFIRMS[kind];
+      el('sheetBody').innerHTML =
+        '<h2 id="sheetTitle">' + c.title + '</h2><p>' + c.body + '</p>' +
+        '<button class="big-btn' + c.cls + '" onclick="runPcCommand(\\'' + kind + '\\')">' + c.ok + '</button>' +
+        '<button class="big-btn plain" onclick="closeNotifySheet()">취소</button>';
+      document.body.classList.add('sheet-open');
+    }
+
+    async function runPcCommand(kind) {
+      closeNotifySheet();
+      if (kind === 'closeAll') {
+        var r = await postAction({ action: 'closeAllWindows' });
+        var n = r && r.result ? r.result.closed : null;
+        showToast(n === null ? '보내지 못했어요' : n === 0 ? '닫을 창이 없어요' : '창 ' + n + '개를 닫았어요');
+        return;
+      }
+      var r2 = await postAction({ action: kind === 'restart' ? 'powerRestart' : 'powerOff' });
+      if (r2 && r2.ok) showToast(kind === 'restart' ? '다시 시작하는 중…' : 'PC를 끄는 중…');
+    }
+
+    // AhnLab 경고창은 관리자 권한이라 화면 클릭이 막힌다. PC에 등록한 관리자 작업으로 '아니오'를 누른다
+    var PRESS_NO_MSG = {
+      done: "'아니오'를 눌렀어요",
+      none: '열린 보안 경고창이 없어요',
+      setup: 'PC에서 한 번 설정이 필요해요 (install-press-no-task.ps1)',
+      blocked: '창이 닫히지 않았어요'
+    };
+    async function pressNo() {
+      showToast('누르는 중…');
+      var r = await postAction({ action: 'pressNo' });
+      var s = r && r.result ? r.result.status : null;
+      showToast(PRESS_NO_MSG[s] || '보내지 못했어요');
+    }
+
+    async function unlockClick() {
+      showToast('클릭 잠금 해제 중…');
+      var r = await postAction({ action: 'unlockClick' });
+      if (r && r.ok) {
+        var k = r.result && r.result.killed ? ' (보안창 ' + r.result.killed + '개 정리)' : '';
+        showToast('클릭 잠금을 풀었어요' + k);
+      } else {
+        showToast('보내지 못했어요');
+      }
+    }
+
+    async function enablePush() {
+      // 권한 요청은 버튼을 누른 직후 바로 해야 iOS가 허용 창을 띄운다
+      var perm = await Notification.requestPermission();
+      if (perm !== 'granted') { renderSheet(perm === 'denied' ? 'denied' : 'off'); return; }
+      try {
+        if (!swReg) swReg = await navigator.serviceWorker.register('/sw.js');
+        await navigator.serviceWorker.ready;
+        var sub = await swReg.pushManager.getSubscription();
+        if (!sub) sub = await swReg.pushManager.subscribe({ userVisibleOnly: true, applicationServerKey: b64ToBytes(pushKey) });
+        var r = await fetch('/api/push/subscribe', {
+          method: 'POST',
+          headers: { 'Content-Type': 'application/json' },
+          body: JSON.stringify({ subscription: sub.toJSON() })
+        });
+        if (!r.ok) throw new Error('subscribe');
+        setBell(true);
+        renderSheet('on');
+        showToast('알림을 켰어요');
+      } catch (e) {
+        showToast('알림을 켜지 못했어요');
+      }
+    }
+
+    async function disablePush() {
+      try {
+        var sub = swReg && await swReg.pushManager.getSubscription();
+        if (sub) {
+          await fetch('/api/push/unsubscribe', {
+            method: 'POST',
+            headers: { 'Content-Type': 'application/json' },
+            body: JSON.stringify({ endpoint: sub.endpoint })
+          });
+          await sub.unsubscribe();
+        }
+      } catch (e) {}
+      setBell(false);
+      renderSheet('off');
+      showToast('알림을 껐어요');
+    }
+
+    async function testPush() {
+      try {
+        var r = await (await fetch('/api/push/test', { method: 'POST', headers: { 'Content-Type': 'application/json' }, body: '{}' })).json();
+        showToast(r.sent ? '보냈어요 · 곧 도착해요' : '받을 기기가 없어요');
+      } catch (e) {
+        showToast('보내지 못했어요');
+      }
+    }
+
+    if (pushSupported()) {
+      navigator.serviceWorker.register('/sw.js')
+        .then(function (r) { swReg = r; return getPushState(); })
+        .then(function (s) { setBell(s === 'on'); })
+        .catch(function () {});
+    }
+
+    setMenuTab('agent');
+    setZoom(175);
+    renderCustomCmds();
+    syncSend();
+    loadState();
+    refreshScreen();
+    // 사파리가 백그라운드일 때는 캡처를 멈춰 PC와 배터리 부담을 줄인다
+    setInterval(function () { if (liveOn && !document.hidden) refreshScreen(); }, 700);
+    setInterval(function () { if (!document.hidden) loadState(); }, 3000);
+    document.addEventListener('visibilitychange', function () {
+      if (!document.hidden) { loadState(); refreshScreen(); }
+    });
+  </script>
+  <script src="/workspace-ui.js"></script>
+</body>
+</html>`;
+}
+
+
+module.exports = { getIphoneWebAppHtml };

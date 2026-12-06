@@ -1,0 +1,51 @@
+/* 왼쪽 선으로 에이전트를 구별하고, 파란 바탕으로 입력 대상을 표시한다. */
+.field textarea#promptInput { flex: 1; min-width: 0; border: 0; outline: none; background: none; color: var(--label); font: inherit; font-size: 16px; line-height: 1.45; padding: 8px 0; resize: none; max-height: 144px; }
+.field textarea#promptInput::placeholder { color: var(--label-3); }
+#workspaceRoot { margin: 12px 12px 14px; padding: 16px; border: 1px solid var(--sep); border-radius: 14px; background: var(--grouped); box-shadow: inset 0 1px 0 var(--edge-light), var(--shadow); }
+.ws-heading { display: flex; align-items: center; justify-content: space-between; gap: 12px; margin-bottom: 14px; }
+.ws-heading h2 { font-size: 21px; font-weight: 720; letter-spacing: -.03em; margin: 0; }
+.ws-eyebrow { display: block; font-size: 11px; font-weight: 600; color: var(--label-2); margin-bottom: 3px; }
+#wsCount { font-family: ui-monospace, "SF Mono", "Cascadia Mono", monospace; font-size: 15px; color: var(--label-2); margin-left: 3px; }
+.ws-button { min-height: 44px; padding: 10px 14px; border-radius: 11px; background: var(--fill); color: var(--label); font: inherit; font-size: 13px; font-weight: 650; cursor: pointer; white-space: nowrap; border: 0; }
+.ws-button.ws-primary { background: var(--action); color: #fff; box-shadow: inset 0 1px 0 var(--edge-light), var(--shadow); }
+.ws-tasks { display: grid; grid-template-columns: repeat(auto-fit, minmax(235px, 1fr)); gap: 10px; max-height: 276px; overflow-y: auto; overscroll-behavior: contain; padding: 2px; }
+.ws-task { border: 1px solid var(--sep); border-left: 3px solid var(--agent-color); border-radius: 10px; background: var(--field-bg); overflow: hidden; min-width: 0; }
+.ws-task.is-selected { border-color: var(--accent-stroke); border-left-color: var(--agent-color); background: var(--accent-fill); }
+.ws-task-main { width: 100%; display: block; text-align: left; padding: 11px 12px 8px; color: inherit; cursor: pointer; border: 0; background: none; font: inherit; }
+.ws-task-main:focus-visible { outline-offset: -3px; }
+.ws-task-main strong { display: block; font-size: 15px; margin: 5px 0; overflow-wrap: anywhere; }
+.ws-task-line { display: flex; align-items: center; justify-content: space-between; gap: 8px; font-size: 11px; }
+.ws-agent-name { color: var(--label-2); font-weight: 700; }
+.ws-state { color: var(--label-2); font-size: 11px; padding: 3px 7px; border-radius: 5px; background: var(--fill); }
+.ws-state-waiting { color: var(--orange); }
+.ws-state-done { color: var(--green); }
+.ws-folder { display: block; font: 10px/1.5 ui-monospace, "Cascadia Mono", monospace; color: var(--label-2); overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.ws-task-note { margin: 0 12px 4px; color: var(--label-2); font-size: 12px; line-height: 1.45; }
+.ws-task-actions { display: flex; justify-content: flex-end; gap: 12px; padding: 0 10px; }
+.ws-text { font: inherit; font-size: 13px; color: var(--blue); cursor: pointer; min-height: 44px; min-width: 44px; background: none; border: 0; padding: 5px 2px; }
+.ws-danger { color: var(--red); }
+.ws-footer { display: flex; justify-content: space-between; gap: 8px; }
+.ws-target { font-size: 12px; line-height: 1.5; padding: 10px 12px; border-radius: 9px; background: var(--accent-fill); color: var(--blue); overflow-wrap: anywhere; }
+.ws-target.is-missing { background: var(--fill); color: var(--label-2); }
+.ws-empty, .ws-help { color: var(--label-2); font-size: 12px; line-height: 1.65; margin: 0 0 10px; }
+.ws-empty { padding: 8px 2px; }
+.ws-error { color: var(--red); font-size: 13px; line-height: 1.6; margin: 8px 0; overflow-wrap: anywhere; }
+#workspaceAgents { padding: 12px 4px; }
+.ws-agent-row { display: flex; align-items: center; gap: 12px; border-bottom: 1px solid var(--sep); padding: 8px 0; }
+.ws-agent-launch { display: flex; flex-direction: column; gap: 4px; flex: 1; min-width: 0; text-align: left; padding: 10px 12px; border: 0; border-left: 3px solid var(--agent-color); background: var(--fill); border-radius: 8px; color: var(--label); cursor: pointer; }
+.ws-agent-launch code { font: 11px/1.5 ui-monospace, "Cascadia Mono", monospace; color: var(--label-2); overflow-wrap: anywhere; }
+.ws-dialog { width: min(92vw, 500px); max-height: 86dvh; margin: auto; padding: 22px; border: 1px solid var(--sep); border-radius: 16px; background: var(--grouped); color: var(--label); box-shadow: inset 0 1px 0 var(--edge-light), var(--dialog-shadow); overflow-y: auto; }
+.ws-dialog::backdrop { background: rgba(18, 22, 31, 0.45); -webkit-backdrop-filter: blur(4px); backdrop-filter: blur(4px); }
+.ws-dialog form { display: block; }
+.ws-dismiss { font-size: 28px; line-height: 1; color: var(--label-2); background: transparent; border: 0; min-height: 40px; min-width: 40px; cursor: pointer; }
+.ws-field { display: flex; flex-direction: column; gap: 7px; font-size: 13px; margin-bottom: 16px; }
+.ws-field input, .ws-field select, .ws-field textarea { display: block; width: 100%; border: 1px solid var(--sep); border-radius: 9px; background: var(--field-bg); color: var(--label); padding: 12px; font: inherit; font-size: 16px; min-height: 45px; box-sizing: border-box; }
+.ws-field input::placeholder, .ws-field textarea::placeholder { color: var(--label-3); }
+.ws-field textarea { resize: vertical; line-height: 1.5; }
+.ws-field input[type=color] { padding: 5px; width: 70px; }
+.ws-dialog-actions { display: flex; justify-content: flex-end; gap: 8px; margin-top: 16px; }
+.ws-dialog button:disabled, #workspaceRoot button:disabled, #workspaceAgents button:disabled { opacity: .5; cursor: default; }
+.ws-dialog :focus-visible, #workspaceRoot :focus-visible, #workspaceAgents :focus-visible { outline-color: var(--blue); }
+.ws-field :focus-visible { outline: 2px solid var(--blue); outline-offset: 2px; }
+@media (max-width: 380px) { #workspaceRoot { margin: 10px 8px; padding: 12px; } .ws-tasks { grid-template-columns: minmax(0, 1fr); } .ws-heading h2 { font-size: 19px; } }
+@media (prefers-reduced-motion: reduce) { #workspaceRoot *, .ws-dialog * { scroll-behavior: auto; transition: none; } }

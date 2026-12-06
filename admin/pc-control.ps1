@@ -1,0 +1,598 @@
+param(
+    [string]$Cmd = "capture",
+    [string]$Mode = "mon1",
+    [double]$RelX = 0.5,
+    [double]$RelY = 0.5,
+    [string]$ClickType = "left",
+    [string]$KeyName = ""
+)
+
+# -Cmd serve keeps this process alive and reads one JSON command per stdin line,
+# answering with exactly one stdout line each. Starting PowerShell and loading
+# WinForms costs ~1s, so the remote server reuses this process for every tap.
+
+Add-Type -AssemblyName System.Windows.Forms,System.Drawing
+
+$winApi = @"
+using System;
+using System.Runtime.InteropServices;
+public class WinMouse {
+    [DllImport("user32.dll")]
+    public static extern void mouse_event(uint dwFlags, int dx, int dy, int dwData, int dwExtraInfo);
+    [DllImport("user32.dll")]
+    public static extern bool SetCursorPos(int x, int y);
+    [StructLayout(LayoutKind.Sequential)] public struct PT { public int X; public int Y; }
+    [DllImport("user32.dll")]
+    public static extern bool GetCursorPos(out PT p);
+    [DllImport("user32.dll")]
+    public static extern IntPtr GetForegroundWindow();
+    [DllImport("user32.dll")]
+    public static extern uint GetWindowThreadProcessId(IntPtr h, out uint pid);
+    [DllImport("user32.dll")]
+    public static extern IntPtr FindWindow(string c, string t);
+    [DllImport("user32.dll")]
+    public static extern bool SetForegroundWindow(IntPtr h);
+    [DllImport("user32.dll")]
+    public static extern void keybd_event(byte vk, byte scan, uint flags, UIntPtr extra);
+    [DllImport("user32.dll", CharSet = CharSet.Unicode)]
+    public static extern short VkKeyScan(char ch);
+    public const uint KEYEVENTF_KEYUP = 0x0002;
+    public const uint MOUSEEVENTF_LEFTDOWN = 0x0002;
+    public const uint MOUSEEVENTF_LEFTUP = 0x0004;
+    public const uint MOUSEEVENTF_RIGHTDOWN = 0x0008;
+    public const uint MOUSEEVENTF_RIGHTUP = 0x0010;
+    public const uint MOUSEEVENTF_WHEEL = 0x0800;
+}
+"@
+Add-Type -TypeDefinition $winApi -ErrorAction SilentlyContinue
+
+function Get-TargetBox([string]$m) {
+    # Re-read screens every call: a long-lived worker must notice monitor changes
+    # Sort screens by X coordinate so Left is Monitor 1 and Right is Monitor 2
+    $screens = @([System.Windows.Forms.Screen]::AllScreens | Sort-Object { $_.Bounds.X })
+    $s0 = $screens[0].Bounds
+    $s1 = if ($screens.Count -gt 1) { $screens[1].Bounds } else { $screens[0].Bounds }
+
+    if ($m -eq "mon1") {
+        return @{ X = $s0.X; Y = $s0.Y; W = $s0.Width; H = $s0.Height }
+    } elseif ($m -eq "mon2") {
+        return @{ X = $s1.X; Y = $s1.Y; W = $s1.Width; H = $s1.Height }
+    } elseif ($m -eq "term1") {
+        return @{
+            X = [int]($s0.X + $s0.Width * 0.16)
+            Y = [int]($s0.Y + $s0.Height * 0.44)
+            W = [int]($s0.Width * 0.84)
+            H = [int]($s0.Height * 0.52)
+        }
+    } elseif ($m -eq "term2") {
+        return @{
+            X = [int]($s1.X + $s1.Width * 0.16)
+            Y = [int]($s1.Y + $s1.Height * 0.44)
+            W = [int]($s1.Width * 0.84)
+            H = [int]($s1.Height * 0.52)
+        }
+    } else {
+        return @{ X = $s0.X; Y = $s0.Y; W = $s0.Width; H = $s0.Height }
+    }
+}
+
+function Invoke-Capture([string]$m) {
+    $box = Get-TargetBox $m
+    $bmp = New-Object System.Drawing.Bitmap $box.W, $box.H
+    $g = [System.Drawing.Graphics]::FromImage($bmp)
+    $srcPt = New-Object System.Drawing.Point($box.X, $box.Y)
+    $dstPt = [System.Drawing.Point]::Empty
+    $sz = New-Object System.Drawing.Size($box.W, $box.H)
+    $g.CopyFromScreen($srcPt, $dstPt, $sz)
+
+    # Draw the mouse cursor as an iOS-style blue dot with a white ring so it shows on iPhone
+    $cur = [System.Windows.Forms.Cursor]::Position
+    $cx = $cur.X - $box.X
+    $cy = $cur.Y - $box.Y
+    if ($cx -ge 0 -and $cx -le $box.W -and $cy -ge 0 -and $cy -le $box.H) {
+        $g.SmoothingMode = [System.Drawing.Drawing2D.SmoothingMode]::AntiAlias
+        $halo = New-Object System.Drawing.SolidBrush([System.Drawing.Color]::FromArgb(70, 10, 132, 255))
+        $ring = New-Object System.Drawing.SolidBrush([System.Drawing.Color]::FromArgb(255, 255, 255, 255))
+        $core = New-Object System.Drawing.SolidBrush([System.Drawing.Color]::FromArgb(255, 10, 132, 255))
+        $g.FillEllipse($halo, $cx - 16, $cy - 16, 32, 32)
+        $g.FillEllipse($ring, $cx - 9, $cy - 9, 18, 18)
+        $g.FillEllipse($core, $cx - 6, $cy - 6, 12, 12)
+        $halo.Dispose()
+        $ring.Dispose()
+        $core.Dispose()
+    }
+
+    $ms = New-Object System.IO.MemoryStream
+    $bmp.Save($ms, [System.Drawing.Imaging.ImageFormat]::Jpeg)
+    $g.Dispose()
+    $bmp.Dispose()
+    $b64 = [Convert]::ToBase64String($ms.ToArray())
+    $ms.Dispose()
+    return $b64
+}
+
+$script:SelfPath = $MyInvocation.MyCommand.Path
+
+function Get-ForegroundProcName {
+    $fgPid = [uint32]0
+    [void][WinMouse]::GetWindowThreadProcessId([WinMouse]::GetForegroundWindow(), [ref]$fgPid)
+    $p = Get-Process -Id $fgPid -ErrorAction SilentlyContinue
+    if ($p) { return $p.ProcessName } else { return "?" }
+}
+
+function Move-CursorChecked([int]$x, [int]$y) {
+    [WinMouse]::SetCursorPos($x, $y) | Out-Null
+    Start-Sleep -Milliseconds 30
+    $pt = New-Object WinMouse+PT
+    [void][WinMouse]::GetCursorPos([ref]$pt)
+    return ([Math]::Abs($pt.X - $x) -le 2 -and [Math]::Abs($pt.Y - $y) -le 2)
+}
+
+# When an ADMIN window holds the focus (e.g. TouchEn "TEWeb" or AhnLab grab it at boot),
+# Windows silently drops cursor moves from a normal-rights process, and TouchEn nxWeb can even
+# block input while TEWeb holds the foreground. Grab focus via an invisible TopMost window,
+# hand focus to VS Code or the taskbar, and if TEWeb* is still blocking, restart TEWeb* processes.
+function Invoke-FocusRescue {
+    try {
+        [void](Invoke-GrabFocus)
+    } catch {}
+    try {
+        $p = Start-Process powershell.exe -PassThru -WindowStyle Hidden -ArgumentList @(
+            "-NoProfile", "-NonInteractive", "-ExecutionPolicy", "Bypass",
+            "-File", "`"$script:SelfPath`"", "-Cmd", "grabfocus")
+        [void]$p.WaitForExit(4000)
+    } catch {}
+    $fg = Get-ForegroundProcName
+    if ($fg -like "TEWeb*") {
+        Get-Process TEWeb* -ErrorAction SilentlyContinue | Stop-Process -Force -ErrorAction SilentlyContinue
+        Start-Sleep -Milliseconds 60
+    }
+}
+
+function Invoke-GrabFocus {
+    $f = New-Object System.Windows.Forms.Form
+    $f.FormBorderStyle = 'None'; $f.ShowInTaskbar = $false; $f.Opacity = 0.01; $f.TopMost = $true
+    $f.StartPosition = 'Manual'
+    $f.Location = New-Object System.Drawing.Point(0, 0)
+    $f.Size = New-Object System.Drawing.Size(2, 2)
+    $f.Add_Shown({
+        $f.Activate()
+        $codeWin = (Get-Process Code -ErrorAction SilentlyContinue | Where-Object { $_.MainWindowHandle -ne 0 } | Select-Object -First 1).MainWindowHandle
+        if ($codeWin) {
+            [void][WinMouse]::SetForegroundWindow($codeWin)
+        } else {
+            [void][WinMouse]::SetForegroundWindow([WinMouse]::FindWindow("Shell_TrayWnd", $null))
+        }
+        $f.Close()
+    })
+    [void]$f.ShowDialog()
+    return "FOCUS:$(Get-ForegroundProcName)"
+}
+
+function Invoke-Click([string]$m, [double]$rx, [double]$ry, [string]$type) {
+    $box = Get-TargetBox $m
+    # Use 0.0/1.0, not 0/1: with an int literal PowerShell picks Math.Min(int,int)
+    # and rounds 0.5 down to 0, which sent every tap to the screen edge
+    $rx = [Math]::Max([double]0.0, [Math]::Min([double]1.0, $rx))
+    $ry = [Math]::Max([double]0.0, [Math]::Min([double]1.0, $ry))
+    $targetX = [int]($box.X + ($rx * ($box.W - 1)))
+    $targetY = [int]($box.Y + ($ry * ($box.H - 1)))
+    if (-not (Move-CursorChecked $targetX $targetY)) {
+        $blocker = Get-ForegroundProcName
+        Invoke-FocusRescue
+        if (-not (Move-CursorChecked $targetX $targetY)) { return "BLOCKED:$blocker" }
+    }
+    Start-Sleep -Milliseconds 10
+
+    if ($type -eq "right") {
+        [WinMouse]::mouse_event([WinMouse]::MOUSEEVENTF_RIGHTDOWN, 0, 0, 0, 0)
+        Start-Sleep -Milliseconds 30
+        [WinMouse]::mouse_event([WinMouse]::MOUSEEVENTF_RIGHTUP, 0, 0, 0, 0)
+    } elseif ($type -eq "double") {
+        [WinMouse]::mouse_event([WinMouse]::MOUSEEVENTF_LEFTDOWN, 0, 0, 0, 0)
+        Start-Sleep -Milliseconds 20
+        [WinMouse]::mouse_event([WinMouse]::MOUSEEVENTF_LEFTUP, 0, 0, 0, 0)
+        Start-Sleep -Milliseconds 70
+        [WinMouse]::mouse_event([WinMouse]::MOUSEEVENTF_LEFTDOWN, 0, 0, 0, 0)
+        Start-Sleep -Milliseconds 20
+        [WinMouse]::mouse_event([WinMouse]::MOUSEEVENTF_LEFTUP, 0, 0, 0, 0)
+    } elseif ($type -eq "shift") {
+        [WinMouse]::keybd_event(0x10, 0, 0, [UIntPtr]::Zero) # VK_SHIFT down
+        Start-Sleep -Milliseconds 20
+        [WinMouse]::mouse_event([WinMouse]::MOUSEEVENTF_LEFTDOWN, 0, 0, 0, 0)
+        Start-Sleep -Milliseconds 30
+        [WinMouse]::mouse_event([WinMouse]::MOUSEEVENTF_LEFTUP, 0, 0, 0, 0)
+        Start-Sleep -Milliseconds 20
+        [WinMouse]::keybd_event(0x10, 0, [WinMouse]::KEYEVENTF_KEYUP, [UIntPtr]::Zero) # VK_SHIFT up
+        Start-Sleep -Milliseconds 50
+        [void](Invoke-CtrlKey 0x43 "C")
+    } else {
+        [WinMouse]::mouse_event([WinMouse]::MOUSEEVENTF_LEFTDOWN, 0, 0, 0, 0)
+        Start-Sleep -Milliseconds 30
+        [WinMouse]::mouse_event([WinMouse]::MOUSEEVENTF_LEFTUP, 0, 0, 0, 0)
+    }
+    return "CLICKED:$targetX,$targetY"
+}
+
+function Invoke-Drag([string]$m, [double]$rx1, [double]$ry1, [string]$endSpec, [bool]$copy) {
+    $box = Get-TargetBox $m
+    $parts = ($endSpec -split ",")
+    $rx2 = if ($parts.Count -ge 1) { [double]$parts[0] } else { $rx1 }
+    $ry2 = if ($parts.Count -ge 2) { [double]$parts[1] } else { $ry1 }
+    $rx1 = [Math]::Max([double]0.0, [Math]::Min([double]1.0, $rx1))
+    $ry1 = [Math]::Max([double]0.0, [Math]::Min([double]1.0, $ry1))
+    $rx2 = [Math]::Max([double]0.0, [Math]::Min([double]1.0, $rx2))
+    $ry2 = [Math]::Max([double]0.0, [Math]::Min([double]1.0, $ry2))
+    $x1 = [int]($box.X + ($rx1 * ($box.W - 1)))
+    $y1 = [int]($box.Y + ($ry1 * ($box.H - 1)))
+    $x2 = [int]($box.X + ($rx2 * ($box.W - 1)))
+    $y2 = [int]($box.Y + ($ry2 * ($box.H - 1)))
+
+    if (-not (Move-CursorChecked $x1 $y1)) {
+        $blocker = Get-ForegroundProcName
+        Invoke-FocusRescue
+        if (-not (Move-CursorChecked $x1 $y1)) { return "BLOCKED:$blocker" }
+    }
+    Start-Sleep -Milliseconds 20
+    [WinMouse]::mouse_event([WinMouse]::MOUSEEVENTF_LEFTDOWN, 0, 0, 0, 0)
+    try {
+        Start-Sleep -Milliseconds 35
+        $steps = 8
+        for ($i = 1; $i -le $steps; $i++) {
+            $cx = [int]($x1 + (($x2 - $x1) * $i / $steps))
+            $cy = [int]($y1 + (($y2 - $y1) * $i / $steps))
+            [void][WinMouse]::SetCursorPos($cx, $cy)
+            Start-Sleep -Milliseconds 14
+        }
+        Start-Sleep -Milliseconds 25
+    } finally {
+        [WinMouse]::mouse_event([WinMouse]::MOUSEEVENTF_LEFTUP, 0, 0, 0, 0)
+    }
+    if ($copy) {
+        Start-Sleep -Milliseconds 60
+        [void](Invoke-CtrlKey 0x43 "C")
+    }
+    return "DRAGGED:$x1,$y1->$x2,$y2"
+}
+
+function Invoke-CloseWindows {
+    $winEnum = @"
+using System;
+using System.Text;
+using System.Collections.Generic;
+using System.Runtime.InteropServices;
+public class WinClose {
+    delegate bool EnumProc(IntPtr h, IntPtr l);
+    [DllImport("user32.dll")] static extern bool EnumWindows(EnumProc cb, IntPtr l);
+    [DllImport("user32.dll")] static extern bool IsWindowVisible(IntPtr h);
+    [DllImport("user32.dll")] static extern int GetWindowTextLength(IntPtr h);
+    [DllImport("user32.dll")] static extern IntPtr GetWindow(IntPtr h, uint cmd);
+    [DllImport("user32.dll")] static extern int GetWindowLong(IntPtr h, int idx);
+    [DllImport("user32.dll", CharSet = CharSet.Unicode)] static extern int GetClassName(IntPtr h, StringBuilder s, int n);
+    [DllImport("user32.dll")] static extern uint GetWindowThreadProcessId(IntPtr h, out uint pid);
+    [DllImport("dwmapi.dll")] static extern int DwmGetWindowAttribute(IntPtr h, int attr, out int val, int size);
+    [DllImport("user32.dll")] public static extern bool PostMessage(IntPtr h, uint msg, IntPtr w, IntPtr l);
+
+    public class Item { public IntPtr Handle; public uint Pid; public string Cls; }
+
+    // Same windows the taskbar shows: visible, titled, unowned, not tool windows, not cloaked
+    public static List<Item> TopWindows() {
+        var list = new List<Item>();
+        EnumWindows((h, l) => {
+            if (!IsWindowVisible(h) || GetWindowTextLength(h) == 0) return true;
+            if (GetWindow(h, 4) != IntPtr.Zero) return true;            // GW_OWNER
+            if ((GetWindowLong(h, -20) & 0x80) != 0) return true;       // WS_EX_TOOLWINDOW
+            int cloaked;
+            if (DwmGetWindowAttribute(h, 14, out cloaked, 4) == 0 && cloaked != 0) return true;
+            var sb = new StringBuilder(256);
+            GetClassName(h, sb, 256);
+            uint pid;
+            GetWindowThreadProcessId(h, out pid);
+            list.Add(new Item { Handle = h, Pid = pid, Cls = sb.ToString() });
+            return true;
+        }, IntPtr.Zero);
+        return list;
+    }
+}
+"@
+    Add-Type -TypeDefinition $winEnum -ErrorAction SilentlyContinue
+
+    # VS Code hosts this remote server, so closing it would cut the iPhone off
+    $keep = @('Code', 'tailscale-ipn', 'ttyd', 'cloudflared', 'ShellExperienceHost',
+              'StartMenuExperienceHost', 'SearchHost', 'SearchApp', 'TextInputHost', 'LockApp')
+    $closed = 0
+    foreach ($w in [WinClose]::TopWindows()) {
+        $proc = Get-Process -Id $w.Pid -ErrorAction SilentlyContinue
+        if (-not $proc -or $keep -contains $proc.ProcessName) { continue }
+        # explorer owns the desktop and taskbar too; close only its folder windows
+        if ($proc.ProcessName -eq 'explorer' -and $w.Cls -ne 'CabinetWClass') { continue }
+        # WM_CLOSE = clicking the X button, so apps can still ask to save
+        if ([WinClose]::PostMessage($w.Handle, 0x0010, [IntPtr]::Zero, [IntPtr]::Zero)) { $closed++ }
+    }
+    return "CLOSED:$closed"
+}
+
+$dlgApi = @"
+using System; using System.Text; using System.Collections.Generic; using System.Runtime.InteropServices;
+public class AhnDlg {
+    public delegate bool EP(IntPtr h, IntPtr l);
+    [DllImport("user32.dll")] static extern bool EnumWindows(EP cb, IntPtr l);
+    [DllImport("user32.dll")] static extern bool EnumChildWindows(IntPtr p, EP cb, IntPtr l);
+    [DllImport("user32.dll")] static extern bool IsWindowVisible(IntPtr h);
+    [DllImport("user32.dll", CharSet = CharSet.Unicode)] static extern int GetWindowText(IntPtr h, StringBuilder s, int n);
+    [DllImport("user32.dll", CharSet = CharSet.Unicode)] static extern int GetClassName(IntPtr h, StringBuilder s, int n);
+    [DllImport("user32.dll")] static extern bool PostMessage(IntPtr h, uint m, IntPtr w, IntPtr l);
+    static string T(IntPtr h) { var s = new StringBuilder(512); GetWindowText(h, s, 512); return s.ToString(); }
+    static string C(IntPtr h) { var s = new StringBuilder(256); GetClassName(h, s, 256); return s.ToString(); }
+    public static List<IntPtr> Find() {
+        var l = new List<IntPtr>();
+        EnumWindows((h, x) => {
+            if (IsWindowVisible(h) && C(h) == "#32770" && T(h).StartsWith("AhnLab")) l.Add(h);
+            return true;
+        }, IntPtr.Zero);
+        return l;
+    }
+    // Works only when the dialog is NOT elevated; elevated ones need the admin task
+    public static void PressNo(string noText) {
+        foreach (var d in Find()) {
+            EnumChildWindows(d, (h, x) => {
+                if (C(h) != "Button") return true;
+                string t = T(h).Replace("&", "");
+                if (t.StartsWith(noText) || t == "No") { PostMessage(h, 0x00F5, IntPtr.Zero, IntPtr.Zero); return false; }
+                return true;
+            }, IntPtr.Zero);
+        }
+    }
+}
+"@
+Add-Type -TypeDefinition $dlgApi -ErrorAction SilentlyContinue
+
+# Press "No" on AhnLab dialogs (e.g. "hosts file changed, restore?").
+# NO:none = no dialog, NO:done = closed, NO:setup = admin task missing, NO:blocked = still open
+function Invoke-PressNo {
+    if ([AhnDlg]::Find().Count -eq 0) { return "NO:none" }
+    $noText = -join [char[]](0xC544, 0xB2C8, 0xC624)  # "아니오" (this file is read as ANSI)
+    [AhnDlg]::PressNo($noText)
+    $hasTask = $false
+    for ($i = 0; $i -lt 20; $i++) {
+        Start-Sleep -Milliseconds 150
+        if ([AhnDlg]::Find().Count -eq 0) { return "NO:done" }
+        if ($i -eq 2) {
+            & schtasks.exe /run /tn "VSCodeRemote-PressNo" 2>$null | Out-Null
+            $hasTask = ($LASTEXITCODE -eq 0)
+            if (-not $hasTask) { return "NO:setup" }
+        }
+    }
+    return "NO:blocked"
+}
+
+function Invoke-UnlockClick {
+    $killed = 0
+    $targets = @("TEWeb", "TEWeb64", "TEWebP", "TEWebP64")
+    foreach ($name in $targets) {
+        $procs = Get-Process -Name $name -ErrorAction SilentlyContinue
+        foreach ($p in $procs) {
+            try {
+                Stop-Process -Id $p.Id -Force -ErrorAction Stop
+                $killed++
+            } catch {}
+        }
+    }
+    try { [void](Invoke-GrabFocus) } catch {}
+    return "UNLOCKED:$killed"
+}
+
+# Win 키 조합 (SendKeys는 Win 키를 못 보내므로 keybd_event 사용)
+# showdesktop = Win+D (모든 창 최소화 / 다시 누르면 복원)
+function Invoke-WinKey([string]$name) {
+    $map = @{ "showdesktop" = 0x44; "minimizeall" = 0x4D; "peek" = 0xBC }
+    if (-not $map.ContainsKey($name)) { return "WINKEY:unknown" }
+    $vk = [byte]$map[$name]
+    [WinMouse]::keybd_event(0x5B, 0, 0, [UIntPtr]::Zero)          # LWin down
+    Start-Sleep -Milliseconds 30
+    [WinMouse]::keybd_event($vk, 0, 0, [UIntPtr]::Zero)
+    Start-Sleep -Milliseconds 30
+    [WinMouse]::keybd_event($vk, 0, [WinMouse]::KEYEVENTF_KEYUP, [UIntPtr]::Zero)
+    [WinMouse]::keybd_event(0x5B, 0, [WinMouse]::KEYEVENTF_KEYUP, [UIntPtr]::Zero)  # LWin up
+    return "WINKEY:$name"
+}
+
+# 비밀번호 칸(카카오톡 등)은 Ctrl+V 붙여넣기와 SendKeys의 +/^(특수문자)를 막거나 삼키므로
+# 한 글자씩 실제 하드웨어 가상 키코드(VkKeyScan + keybd_event)로 타이핑한다.
+function Invoke-TypeText([string]$raw) {
+    $enter = $true
+    if ($raw.StartsWith("0:")) { $enter = $false; $text = $raw.Substring(2) }
+    elseif ($raw.StartsWith("1:")) { $enter = $true; $text = $raw.Substring(2) }
+    else { $text = $raw }
+
+    foreach ($ch in $text.ToCharArray()) {
+        $vkScan = [WinMouse]::VkKeyScan($ch)
+        if ($vkScan -ne -1) {
+            $vk = [byte]($vkScan -band 0xFF)
+            $shift = ($vkScan -band 0x100) -ne 0
+            if ($shift) {
+                [WinMouse]::keybd_event(0x10, 0, 0, [UIntPtr]::Zero) # VK_SHIFT down
+                Start-Sleep -Milliseconds 10
+            }
+            [WinMouse]::keybd_event($vk, 0, 0, [UIntPtr]::Zero)
+            Start-Sleep -Milliseconds 15
+            [WinMouse]::keybd_event($vk, 0, [WinMouse]::KEYEVENTF_KEYUP, [UIntPtr]::Zero)
+            if ($shift) {
+                Start-Sleep -Milliseconds 10
+                [WinMouse]::keybd_event(0x10, 0, [WinMouse]::KEYEVENTF_KEYUP, [UIntPtr]::Zero) # VK_SHIFT up
+            }
+            Start-Sleep -Milliseconds 15
+        } else {
+            # 한글 등 VkKeyScan에 없는 문자는 클립보드 복사 후 Ctrl+V
+            Set-Clipboard -Value ([string]$ch)
+            Start-Sleep -Milliseconds 20
+            [WinMouse]::keybd_event(0x11, 0, 0, [UIntPtr]::Zero) # VK_CONTROL down
+            [WinMouse]::keybd_event(0x56, 0, 0, [UIntPtr]::Zero) # V down
+            Start-Sleep -Milliseconds 15
+            [WinMouse]::keybd_event(0x56, 0, [WinMouse]::KEYEVENTF_KEYUP, [UIntPtr]::Zero)
+            [WinMouse]::keybd_event(0x11, 0, [WinMouse]::KEYEVENTF_KEYUP, [UIntPtr]::Zero)
+            Start-Sleep -Milliseconds 25
+        }
+    }
+    if ($enter) {
+        Start-Sleep -Milliseconds 25
+        [WinMouse]::keybd_event(0x0D, 0, 0, [UIntPtr]::Zero) # VK_RETURN down
+        Start-Sleep -Milliseconds 20
+        [WinMouse]::keybd_event(0x0D, 0, [WinMouse]::KEYEVENTF_KEYUP, [UIntPtr]::Zero)
+    }
+    return "TYPED:$($text.Length)"
+}
+
+function Invoke-CtrlKey([byte]$vk, [string]$label) {
+    [WinMouse]::keybd_event(0x11, 0, 0, [UIntPtr]::Zero) # VK_CONTROL down
+    Start-Sleep -Milliseconds 15
+    [WinMouse]::keybd_event($vk, 0, 0, [UIntPtr]::Zero)
+    Start-Sleep -Milliseconds 20
+    [WinMouse]::keybd_event($vk, 0, [WinMouse]::KEYEVENTF_KEYUP, [UIntPtr]::Zero)
+    Start-Sleep -Milliseconds 10
+    [WinMouse]::keybd_event(0x11, 0, [WinMouse]::KEYEVENTF_KEYUP, [UIntPtr]::Zero) # VK_CONTROL up
+    return "CTRL:$label"
+}
+
+function Invoke-SingleKey([byte]$vk, [string]$label) {
+    [WinMouse]::keybd_event($vk, 0, 0, [UIntPtr]::Zero)
+    Start-Sleep -Milliseconds 15
+    [WinMouse]::keybd_event($vk, 0, [WinMouse]::KEYEVENTF_KEYUP, [UIntPtr]::Zero)
+    return "KEY:$label"
+}
+
+function Invoke-PcCommand([string]$c, [string]$m, [double]$rx, [double]$ry, [string]$type, [string]$key) {
+    switch ($c) {
+        "capture" { return Invoke-Capture $m }
+        "click" { return Invoke-Click $m $rx $ry $type }
+        "drag" { return Invoke-Drag $m $rx $ry $key $true }
+        "dragonly" { return Invoke-Drag $m $rx $ry $key $false }
+        "wheel" {
+            $delta = if ($type -eq "up") { 360 } else { -360 }
+            [WinMouse]::mouse_event([WinMouse]::MOUSEEVENTF_WHEEL, 0, 0, $delta, 0)
+            return "WHEELED:$delta"
+        }
+        "sendkey" {
+            switch ($key) {
+                "^a" { return Invoke-CtrlKey 0x41 "A" }
+                "^c" { return Invoke-CtrlKey 0x43 "C" }
+                "^x" { return Invoke-CtrlKey 0x58 "X" }
+                "^v" { return Invoke-CtrlKey 0x56 "V" }
+                "^z" { return Invoke-CtrlKey 0x5A "Z" }
+                "{BACKSPACE}" { return Invoke-SingleKey 0x08 "BACKSPACE" }
+                "{DELETE}" { return Invoke-SingleKey 0x2E "DELETE" }
+                "{ENTER}" { return Invoke-SingleKey 0x0D "ENTER" }
+                "{ESC}" { return Invoke-SingleKey 0x1B "ESC" }
+                "{TAB}" { return Invoke-SingleKey 0x09 "TAB" }
+                "{F1}" { return Invoke-SingleKey 0x70 "F1" }
+                "^v{ENTER}" {
+                    try {
+                        $clip = (Get-Clipboard -Raw) -replace "[\r\n]+$", ""
+                        if ($clip -and $clip.Length -le 120) {
+                            return Invoke-TypeText ("1:" + $clip)
+                        }
+                    } catch {}
+                }
+            }
+            try { [System.Windows.Forms.SendKeys]::SendWait($key) } catch {}
+            return "KEY:$key"
+        }
+        "typetext" { return Invoke-TypeText $key }
+        "closewindows" { return Invoke-CloseWindows }
+        "pressno" { return Invoke-PressNo }
+        "grabfocus" { return Invoke-GrabFocus }
+        "unlockclick" { return Invoke-UnlockClick }
+        "winkey" { return Invoke-WinKey $key }
+        "ping" {
+            if ($key -eq "dragonly") { return "PONG_DRAGONLY" }
+            return "PONG"
+        }
+    }
+    return ""
+}
+
+# -Cmd agent: ELEVATED input helper, started at logon by the "VSCodeRemote-InputAgent" task.
+# Windows (UIPI) drops clicks/keys sent from a normal-rights process into admin windows,
+# so the remote server hands mouse/keyboard commands to this helper instead.
+# Listens on 127.0.0.1 only, requires the token written to ProgramData, and accepts
+# input commands only (click, wheel, sendkey, ping) - nothing that runs programs.
+if ($Cmd -eq "agent") {
+    $agentDir = Join-Path $env:ProgramData "VSCodeRemote"
+    New-Item -ItemType Directory -Force -Path $agentDir | Out-Null
+    $tokenPath = Join-Path $agentDir "agent.token"
+    $token = ""
+    if (Test-Path $tokenPath) {
+        try { $token = ([IO.File]::ReadAllText($tokenPath)).Trim() } catch {}
+    }
+    if (-not $token -or $token.Length -lt 16) {
+        $bytes = New-Object byte[] 24
+        [Security.Cryptography.RandomNumberGenerator]::Create().GetBytes($bytes)
+        $token = [Convert]::ToBase64String($bytes) -replace "[^A-Za-z0-9]", ""
+        [IO.File]::WriteAllText($tokenPath, $token)
+    }
+    $listener = New-Object System.Net.Sockets.TcpListener([System.Net.IPAddress]::Loopback, 7789)
+    try { $listener.Start() } catch { exit }   # already running
+    $utf8 = New-Object System.Text.UTF8Encoding $false
+    $allowed = @("click", "drag", "dragonly", "wheel", "sendkey", "typetext", "unlockclick", "winkey", "ping")
+    while ($true) {
+        $client = $listener.AcceptTcpClient()
+        try {
+            $stream = $client.GetStream()
+            $stream.ReadTimeout = 1500
+            $reader = New-Object System.IO.StreamReader($stream, $utf8)
+            $writer = New-Object System.IO.StreamWriter($stream, $utf8)
+            $writer.AutoFlush = $true
+            if ($reader.ReadLine() -ne $token) { continue }
+            $writer.WriteLine("READY")
+            $stream.ReadTimeout = -1
+            while ($true) {
+                if ($listener.Pending()) { break }
+                if (-not $stream.DataAvailable) {
+                    if ($client.Client.Poll(1000, [System.Net.Sockets.SelectMode]::SelectRead) -and $client.Client.Available -eq 0) { break }
+                    Start-Sleep -Milliseconds 15
+                    continue
+                }
+                $line = $reader.ReadLine()
+                if ($null -eq $line) { break }
+                $out = ""
+                try {
+                    $r = $line | ConvertFrom-Json
+                    if ($allowed -contains "$($r.cmd)") {
+                        $rx = if ($null -ne $r.relX) { [double]$r.relX } else { 0.5 }
+                        $ry = if ($null -ne $r.relY) { [double]$r.relY } else { 0.5 }
+                        $out = Invoke-PcCommand "$($r.cmd)" "$($r.mode)" $rx $ry "$($r.clickType)" "$($r.key)"
+                    }
+                } catch { $out = "" }
+                $writer.WriteLine((@($out) -join " ") -replace "[\r\n]", "")
+            }
+        } catch {
+        } finally {
+            $client.Close()
+        }
+    }
+}
+
+if ($Cmd -eq "serve") {
+    [Console]::InputEncoding = New-Object System.Text.UTF8Encoding $false
+    [Console]::OutputEncoding = New-Object System.Text.UTF8Encoding $false
+    [Console]::Out.WriteLine("READY")
+    while ($true) {
+        $line = [Console]::In.ReadLine()
+        if ($null -eq $line) { break }
+        if (-not $line.Trim()) { continue }
+        $out = ""
+        try {
+            $r = $line | ConvertFrom-Json
+            $rx = if ($null -ne $r.relX) { [double]$r.relX } else { 0.5 }
+            $ry = if ($null -ne $r.relY) { [double]$r.relY } else { 0.5 }
+            $out = Invoke-PcCommand "$($r.cmd)" "$($r.mode)" $rx $ry "$($r.clickType)" "$($r.key)"
+        } catch {
+            $out = ""
+        }
+        # Exactly one line per command: the server matches answers to requests by order
+        [Console]::Out.WriteLine((@($out) -join " ") -replace "[\r\n]", "")
+    }
+    exit
+}
+
+Invoke-PcCommand $Cmd $Mode $RelX $RelY $ClickType $KeyName

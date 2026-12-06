@@ -1,0 +1,123 @@
+# 아이폰 ↔ VS Code 원격 리모컨 (Tailscale 전용)
+
+밖에서 아이폰으로 PC의 VS Code를 이어서 쓰기 위한 도구입니다.
+아이폰 사파리에서 PC 화면(모니터 1·2)을 보고 터치로 클릭하고, VS Code 터미널에서 돌아가는 클로드·코덱스 같은 AI 에이전트에 바로 입력할 수 있습니다.
+
+## 주요 기능
+- **PC 화면 보기·터치 클릭**: 모니터 1·2 전환, 확대, 길게 눌러 우클릭·더블클릭, 두 점 터치로 일부 선택·복사
+- **VS Code 터미널 입력**: 열린 터미널 선택, 자주 쓰는 명령 버튼(`/resume`, `/model` 등), 키패드(Enter·방향키·Ctrl+C)
+- **AI 작업실**: 클로드·코덱스·안티그래비티·OpenCode 실행, 작업별 세션·메모, 다른 에이전트로 이어 맡기기 ([자세히](docs/작업실_기능.md))
+- **작업 완료 알림**: 에이전트가 끝나거나 입력을 기다리면 아이폰 푸시 알림
+- **PC 관리**: 모든 창 최소화, 보안 경고창 닫기, 다시 시작·종료
+- **자동 시작**: 로그인하면 Tailscale 연결을 기다렸다가 알아서 켜짐
+
+## 동작 방식
+VS Code 확장이 PC 안(`127.0.0.1:7788`)에 서버를 띄우고, `tailscale serve`가 이 포트를 **내 Tailscale 계정 기기에만** HTTPS로 공개합니다. 공유기 포트포워딩이 필요 없습니다. 코드 설명은 [docs/동작_원리.md](docs/동작_원리.md)에 있습니다.
+
+
+```
+아이폰 ──(Tailscale 암호화 연결)──> https://<PC이름>.<tailnet>.ts.net
+                                        │  tailscale serve (tailnet only)
+                                        ▼
+                              http://127.0.0.1:7788
+                       VS Code 확장 (꺼져 있으면 standalone-server.js)
+```
+
+> `tailscale funnel`은 인터넷 전체에 공개되므로 쓰지 않습니다.
+
+## 준비물
+- Windows 10/11, VS Code (사용자 설치판)
+- Tailscale 계정 (PC·아이폰 같은 계정)
+
+## 1. Tailscale 준비 (처음 한 번)
+1. PC와 아이폰에 Tailscale 설치 → **같은 계정**으로 로그인 (https://tailscale.com/download)
+2. 관리 콘솔(https://login.tailscale.com/admin)
+   - **DNS** 탭 → **MagicDNS**, **HTTPS Certificates** 켜기 (serve가 https 인증서를 받으려면 필요)
+   - **Machines** → 이 PC → **Disable key expiry** (며칠 뒤 끊기는 것 방지)
+3. PC 트레이의 Tailscale 아이콘 → Preferences → **Run unattended** 켜기 (잠금 화면에서도 연결 유지)
+
+## 2. 설치
+1. 이 페이지 위쪽 **Code → Download ZIP**으로 받아 압축을 풉니다. (또는 `git clone`)
+2. **`install.bat`을 더블클릭**합니다.
+   - Node.js가 있으면 푸시 알림 라이브러리(`web-push`)도 자동 설치합니다. 없어도 원격 제어는 됩니다.
+   - 확장 → `%USERPROFILE%\.vscode\extensions\custom.ai-terminal-studio-1.0.0\`
+   - 원격 스크립트 → `%LOCALAPPDATA%\vscode-remote\`
+   - 로그인 시 자동 실행 → 시작프로그램 `VSCodeRemoteAutoStart.vbs`
+3. VS Code를 껐다가 다시 켭니다.
+4. 아래 상태 표시줄 **📱 아이폰 원격**을 누르면 접속 주소가 뜹니다. 사이드바의 QR을 아이폰 카메라로 찍어도 됩니다.
+5. 아이폰 사파리에서 주소 열기 → 공유 → **홈 화면에 추가**
+
+### (선택) 관리자 권한 창에서도 클릭되게 하기
+보안 프로그램·관리자 권한 창이 앞에 있으면 Windows가 일반 권한의 클릭·키 입력을 막습니다.
+`admin\install-admin-remote.ps1`을 오른쪽 클릭 → **PowerShell에서 실행** (UAC 1회).
+작업 스케줄러에 `VSCodeRemote-InputAgent`(로그온 시 최고 권한 입력 도우미, 127.0.0.1:7789)가 등록됩니다.
+
+### (선택) 클로드·코덱스 작업 완료 알림
+`%LOCALAPPDATA%\vscode-remote\notify-hook.js`를 훅으로 등록하면 작업 완료·입력 대기 시 아이폰으로 푸시 알림이 옵니다.
+`<사용자>`는 본인 Windows 사용자 폴더 이름으로 바꿉니다.
+
+클로드 코드 — `~/.claude/settings.json`
+```json
+{
+  "hooks": {
+    "Stop": [
+      { "hooks": [ { "type": "command", "command": "node \"C:/Users/<사용자>/AppData/Local/vscode-remote/notify-hook.js\" claude", "timeout": 10 } ] }
+    ],
+    "Notification": [
+      { "hooks": [ { "type": "command", "command": "node \"C:/Users/<사용자>/AppData/Local/vscode-remote/notify-hook.js\" claude", "timeout": 10 } ] }
+    ]
+  }
+}
+```
+
+코덱스 — `~/.codex/config.toml`
+```toml
+notify = ["node", "C:/Users/<사용자>/AppData/Local/vscode-remote/notify-hook.js", "codex"]
+```
+
+아이폰에서는 홈 화면 앱으로 연 뒤 알림을 허용합니다.
+
+## 평소 사용
+- VS Code 상태 표시줄 **📱 아이폰 원격** 클릭 = 연결 다시 적용
+- 또는 `Ctrl+Shift+P` → **📱 아이폰 원격 연결 다시 적용 (Tailscale)**
+
+## 폴더 구성
+| 폴더 | 파일 | 역할 |
+|---|---|---|
+| `extension/` | `extension.js` | 확장 본체, 7788 서버, 상태 표시줄, 명령 |
+| | `mobile-page.js` | 아이폰 화면(HTML) |
+| | `agent-workspace.js`, `workspace-ui.*` | 에이전트·작업 세션 관리 |
+| `remote/` | `auto-start-remote.ps1` | Tailscale 연결 대기 → VS Code 실행 → `tailscale serve --bg 7788` → 주소 저장 |
+| | `standalone-server.js` | VS Code가 꺼져 있을 때 대신 7788을 여는 폴백 서버 |
+| | `pc-control.ps1` | 화면 캡처, 마우스·키 입력 |
+| | `notify-hook.js` | 에이전트 알림 훅 |
+| `admin/` | `install-admin-remote.ps1` 외 | (선택) 관리자 권한 입력 도우미 설치 |
+
+## 점검
+```powershell
+& "C:\Program Files\Tailscale\tailscale.exe" serve status   # https://… (tailnet only) → proxy http://127.0.0.1:7788
+Get-NetTCPConnection -LocalPort 7788 -State Listen           # 서버가 떠 있는지
+Get-Content "$env:LOCALAPPDATA\vscode-remote\auto-start.log" -Tail 30
+```
+
+| 증상 | 확인할 것 |
+|---|---|
+| 아이폰에서 안 열림 | 아이폰 Tailscale(VPN) 켜짐, PC 절전·종료 여부 |
+| serve status 비어 있음 | 상태 표시줄 📱 아이폰 원격 클릭 |
+| https 인증서 오류 | 관리 콘솔 HTTPS Certificates |
+| 며칠 뒤 끊김 | Key expiry 해제 여부 |
+| 공개 해제 | `tailscale serve reset` |
+
+## 제거
+1. `%USERPROFILE%\.vscode\extensions\custom.ai-terminal-studio-1.0.0` 폴더 삭제
+2. 시작프로그램의 `VSCodeRemoteAutoStart.vbs` 삭제
+3. `tailscale serve reset`
+4. (관리자 도우미를 설치했다면) 작업 스케줄러에서 `VSCodeRemote-InputAgent`, `VSCodeRemote-PressNo` 삭제
+
+## 주의
+- Windows 전용입니다. 화면 캡처·입력은 PowerShell과 `user32.dll`로 처리합니다.
+- 이 도구는 PC를 원격으로 조작합니다. Tailscale 계정 보안(2단계 인증)을 꼭 켜 두세요. 같은 tailnet에 들어온 기기는 모두 접속할 수 있습니다.
+- 개인 작업용으로 만든 도구라 환경에 따라 손볼 곳이 있을 수 있습니다.
+
+## 라이선스
+[MIT](LICENSE)

@@ -1,0 +1,93 @@
+{
+  "name": "ai-terminal-studio",
+  "displayName": "AI & Terminal Studio (Custom UI + iPhone Remote)",
+  "description": "아이폰 AI 작업실: 에이전트 관리, 여러 작업 세션, 작업 인계 및 Tailscale 원격 제어",
+  "version": "1.0.0",
+  "publisher": "custom",
+  "engines": {
+    "vscode": "^1.75.0"
+  },
+  "activationEvents": [
+    "*"
+  ],
+  "main": "./extension.js",
+  "contributes": {
+    "viewsContainers": {
+      "activitybar": [
+        {
+          "id": "ai-terminal-studio-sidebar",
+          "title": "AI & Terminal Studio",
+          "icon": "icon.svg"
+        }
+      ],
+      "panel": [
+        {
+          "id": "ai-terminal-studio-panel",
+          "title": "AI 런처 & 아이폰 리모컨",
+          "icon": "icon.svg"
+        }
+      ]
+    },
+    "views": {
+      "ai-terminal-studio-sidebar": [
+        {
+          "type": "webview",
+          "id": "aiTerminalStudio.view",
+          "name": "AI Studio & iPhone Remote"
+        }
+      ],
+      "ai-terminal-studio-panel": [
+        {
+          "type": "webview",
+          "id": "aiTerminalStudio.panelView",
+          "name": "AI 에이전트 런처 & 아이폰 리모컨"
+        }
+      ]
+    },
+    "commands": [
+      {
+        "command": "aiTerminalStudio.open",
+        "title": "AI Studio: 컨트롤 센터 열기"
+      },
+      {
+        "command": "aiTerminalStudio.toggleRemote",
+        "title": "📱 아이폰 원격 연결 다시 적용 (Tailscale)"
+      },
+      {
+        "command": "aiTerminalStudio.runClaude",
+        "title": "Claude 실행"
+      },
+      {
+        "command": "aiTerminalStudio.runCodex",
+        "title": "Codex 실행"
+      },
+      {
+        "command": "aiTerminalStudio.runAntigravity",
+        "title": "Antigravity 실행"
+      },
+      {
+        "command": "aiTerminalStudio.runOpenCode",
+        "title": "OpenCode 실행"
+      },
+      {
+        "command": "aiTerminalStudio.runFreebuff",
+        "title": "Freebuff 실행"
+      },
+      {
+        "command": "aiTerminalStudio.scrollUp",
+        "title": "터미널 위로 스크롤"
+      },
+      {
+        "command": "aiTerminalStudio.scrollDown",
+        "title": "터미널 아래로 스크롤"
+      }
+    ]
+  },
+  "scripts": {
+    "test": "node --test tests/workspace.test.cjs",
+    "test:browser": "node tests/browser-smoke.cjs"
+  },
+  "dependencies": {
+    "web-push": "^3.6.7"
+  }
+}
